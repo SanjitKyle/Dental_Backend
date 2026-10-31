@@ -23,14 +23,14 @@ const doctorSchema = new mongoose.Schema({
     specialization: {
         type: String,
         required: true,
-        enum: [
+                enum: [
             'General Dentist', 'General Dentistry',
             'Orthodontist', 'Orthodontics',
             'Endodontist', 'Endodontics',
             'Pediatric Dentist', 'Pediatric Dentistry',
             'Oral Surgeon', 'Oral Surgery',
             'Prosthodontist', 'Prosthodontics',
-            'Periodontist', 'Periodontics'
+            'Periodontist', 'Periodontics','Skin Care','Aesthetic Dermatology'
         ]
     },
     qualifications: {
