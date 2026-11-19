@@ -77,9 +77,5 @@ doctorSchema.index({ clinicId: 1, createdAt: -1 });
 doctorSchema.index({ clinicId: 1, email: 1 });
 doctorSchema.index({ clinicId: 1, status: 1 });
 
-<<<<<<< HEAD
-export default mongoose.model('Doctor', doctorSchema);
-=======
 const Doctor = mongoose.models.Doctor || mongoose.model('Doctor', doctorSchema);
 export default Doctor;
->>>>>>> 44c8027 (feat: implement dermatology multi-tenant backend across all clinical services)

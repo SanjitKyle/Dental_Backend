@@ -105,29 +105,62 @@ const ClinicSchema = new mongoose.Schema(
     subscription: {
       plan: {
         type: String,
-        enum: ['TRIAL', 'STARTER', 'PRO', 'ENTERPRISE'],
+        enum: ['TRIAL', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'],
         default: 'TRIAL',
       },
       status: {
         type: String,
-        enum: ['ACTIVE', 'PAST_DUE', 'CANCELLED', 'EXPIRED'],
+        enum: ['ACTIVE', 'TRIALING', 'PAST_DUE', 'CANCELLED', 'EXPIRED'],
         default: 'ACTIVE',
+      },
+      billingCycle: {
+        type: String,
+        enum: ['monthly', 'annual'],
+        default: 'monthly',
+      },
+      currency: {
+        type: String,
+        default: 'INR',
       },
       trialEndsAt: {
         type: Date,
         default: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
       },
+      currentPeriodStart: {
+        type: Date,
+        default: () => new Date(),
+      },
       currentPeriodEnd: {
         type: Date,
-        default: null,
+        default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      cancelAtPeriodEnd: {
+        type: Boolean,
+        default: false,
+      },
+      nextBillingAmount: {
+        type: Number,
+        default: 3999,
       },
       maxDoctors: {
         type: Number,
-        default: 10,
+        default: 5,
+      },
+      maxPatients: {
+        type: Number,
+        default: -1,
       },
       maxStaff: {
         type: Number,
         default: 20,
+      },
+      smsCreditsUsed: {
+        type: Number,
+        default: 0,
+      },
+      smsCreditsLimit: {
+        type: Number,
+        default: 1000,
       },
     },
 

@@ -75,4 +75,5 @@ export const requireAdmin = (req, res, next) => {
     });
 };
 
+export const MiddleWear = AuthMiddleWare;
 export default AuthMiddleWare;

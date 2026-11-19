@@ -32,7 +32,7 @@ const PORT = process.env.PORT || 5003;
 
 const server = app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
-    connectDb();
+    connectDb().catch(err => console.error('DB connect error:', err.message));
 });
 
 // 3. Graceful shutdown on unhandled rejections

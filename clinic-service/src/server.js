@@ -11,6 +11,7 @@ import cors from 'cors';
 import connectDB from './config/db.js';
 import setupSwagger from './config/swagger.js';
 import clinicRoutes from './routes/clinic.routes.js';
+import subscriptionRoutes from './routes/subscription.routes.js';
 import * as clinicController from './controllers/clinic.controller.js';
 import authMiddleware from './middleware/auth.middleware.js';
 import AppError from './utils/AppError.js';
@@ -34,6 +35,7 @@ app.get('/health', (req, res) => {
 
 // Clinic API Routes
 app.use('/api/clinics', clinicRoutes);
+app.use('/api/subscription', subscriptionRoutes);
 app.get('/api/dashboard/stats', authMiddleware, clinicController.getDashboardStats);
 
 // 404 Route Catcher
