@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+*/node_modules/
+*/*/node_modules/
+
+# Environment and secrets
+.env
+.env.*
+*/.env
+*/.env.*
+
+# AI Service (excluded as requested)
+ai-service/
+
+# Logs and system artifacts
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

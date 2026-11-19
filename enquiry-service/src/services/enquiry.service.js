@@ -2,7 +2,7 @@ import * as enquiryRepo from '../repository/enquiry.repository.js';
 import AppError from '../utils/AppError.js';
 import axios from 'axios';
 
-export const createEnquiry = async (data, userId = null) => {
+export const createEnquiry = async (data, userId = null, clinicId = null, clinicName = null) => {
     if (!data.name || !data.name.trim()) {
         throw new AppError('Name is required', 400);
     }
@@ -10,44 +10,45 @@ export const createEnquiry = async (data, userId = null) => {
         throw new AppError('Phone number is required', 400);
     }
 
+    const effectiveClinicId = clinicId || data.clinicId || null;
+
     const payload = {
         name: data.name.trim(),
         phone: data.phone.trim(),
-        email: data.email ? data.email.trim().toLowerCase() : undefined,
+        email: data.email ? data.email.trim().toLowerCase() : '',
         gender: data.gender || undefined,
-        address: data.address || undefined,
-        serviceRequested: data.serviceRequested || 'General Consultation',
+        address: data.address || '',
+        interestedService: data.interestedService || data.serviceRequested || 'General Consultation',
+        serviceRequested: data.serviceRequested || data.interestedService || 'General Consultation',
         preferredDoctorId: data.preferredDoctorId || null,
         preferredDoctorName: data.preferredDoctorName || null,
         preferredDate: data.preferredDate || null,
         preferredTime: data.preferredTime || null,
-        message: data.message || '',
+        notes: data.notes || data.message || '',
+        message: data.message || data.notes || '',
         source: data.source || 'Website',
-        status: 'New',
-        priority: data.priority || 'Medium',
-        createdBy: userId || 'public',
-        lastUpdatedBy: userId || 'public'
+        status: data.status || 'NEW',
+        followUpDate: data.followUpDate || null,
+        clinicId: effectiveClinicId ? String(effectiveClinicId) : null,
+        clinicName: clinicName || data.clinicName || '',
+        createdBy: userId || 'public'
     };
 
     return await enquiryRepo.create(payload);
 };
 
-export const getEnquiries = async (query = {}) => {
+export const getEnquiries = async (query = {}, tenantInfo = {}) => {
     const {
         status,
         source,
-        priority,
         search,
         startDate,
         endDate,
-        assignedTo,
-        clinicId,
-        role,
         page = 1,
-        limit = 50,
-        sortBy = 'createdAt',
-        order = 'desc'
+        limit = 20
     } = query;
+
+    const { clinicId, role } = tenantInfo;
 
     const filters = {};
 
@@ -60,16 +61,14 @@ export const getEnquiries = async (query = {}) => {
     }
 
     if (status) {
-        filters.status = status;
+        if (status.toUpperCase() === 'NEW') filters.status = { $in: ['NEW', 'New'] };
+        else if (status.toUpperCase() === 'IN_PROGRESS') filters.status = { $in: ['IN_PROGRESS', 'Contacted', 'Follow-up Needed', 'Appointment Booked'] };
+        else if (status.toUpperCase() === 'CONVERTED') filters.status = { $in: ['CONVERTED', 'Converted'] };
+        else if (status.toUpperCase() === 'LOST') filters.status = { $in: ['LOST', 'Lost', 'Closed'] };
+        else filters.status = status;
     }
     if (source) {
         filters.source = source;
-    }
-    if (priority) {
-        filters.priority = priority;
-    }
-    if (assignedTo) {
-        filters['assignedTo.userId'] = assignedTo;
     }
 
     if (startDate || endDate) {
@@ -83,65 +82,41 @@ export const getEnquiries = async (query = {}) => {
             { name: { $regex: search, $options: 'i' } },
             { phone: { $regex: search, $options: 'i' } },
             { email: { $regex: search, $options: 'i' } },
-            { serviceRequested: { $regex: search, $options: 'i' } }
+            { interestedService: { $regex: search, $options: 'i' } }
         ];
     }
 
-    const parsedPage = Math.max(1, parseInt(page, 10));
-    const parsedLimit = Math.max(1, Math.min(100, parseInt(limit, 10)));
+    const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+    const parsedLimit = Math.max(1, Math.min(100, parseInt(limit, 10) || 20));
     const skip = (parsedPage - 1) * parsedLimit;
-    const sort = { [sortBy]: order === 'asc' ? 1 : -1 };
 
     const [enquiries, total] = await Promise.all([
-        enquiryRepo.findAll(filters, { skip, limit: parsedLimit, sort }),
+        enquiryRepo.findAll(filters, { skip, limit: parsedLimit, sort: { createdAt: -1 } }),
         enquiryRepo.countDocuments(filters)
     ]);
 
     return {
         enquiries,
-        pagination: {
-            total,
-            page: parsedPage,
-            limit: parsedLimit,
-            totalPages: Math.ceil(total / parsedLimit)
-        }
+        total,
+        page: parsedPage,
+        limit: parsedLimit,
+        totalPages: Math.ceil(total / parsedLimit) || 1
     };
 };
 
-export const getEnquiryById = async (id) => {
+export const getEnquiryById = async (id, clinicId = null, role = null) => {
     const enquiry = await enquiryRepo.findById(id);
     if (!enquiry) {
         throw new AppError('Enquiry not found', 404);
     }
+    if (role !== 'super_admin' && clinicId && enquiry.clinicId && String(enquiry.clinicId) !== String(clinicId)) {
+        throw new AppError('Forbidden: Cannot access enquiry from another clinic', 403);
+    }
     return enquiry;
 };
 
-export const updateEnquiry = async (id, updateData, userId, token) => {
-    const existing = await enquiryRepo.findById(id);
-    if (!existing) {
-        throw new AppError('Enquiry not found', 404);
-    }
-
-    const { status } = updateData;
-
-    if (status === 'Converted') {
-        const patientsData = {
-            full_name: existing.name,
-            gender: existing.gender || 'Other',
-            phone: Number(existing.phone) || undefined,
-            email: existing.email || undefined,
-            address: existing.address || undefined
-        };
-
-        const patientServiceUrl = process.env.PATIENT_SERVICE_URL || 'http://127.0.0.1:5001/api/patients';
-        try {
-            await axios.post(patientServiceUrl, patientsData, {
-                headers: { authorization: `Bearer ${token}` }
-            });
-        } catch (patientErr) {
-            console.warn('Patient creation during status conversion failed:', patientErr.message);
-        }
-    }
+export const updateEnquiry = async (id, updateData, userId, clinicId = null, role = null) => {
+    await getEnquiryById(id, clinicId, role);
 
     const payload = {
         ...updateData,
@@ -151,44 +126,8 @@ export const updateEnquiry = async (id, updateData, userId, token) => {
     return await enquiryRepo.updateById(id, payload);
 };
 
-export const updateStatus = async (enquiryId, status, userId, token) => {
-    const getExisting = await enquiryRepo.findById(enquiryId);
-    if (!getExisting) {
-        throw new AppError('Enquiry not found', 404);
-    }
-
-    const validStatuses = [
-        'New',
-        'Contacted',
-        'Follow-up Needed',
-        'Appointment Booked',
-        'Converted',
-        'Lost',
-        'Closed'
-    ];
-
-    if (!validStatuses.includes(status)) {
-        throw new AppError(`Invalid status. Must be one of: ${validStatuses.join(', ')}`, 400);
-    }
-
-    if (status === 'Converted') {
-        const patientsData = {
-            full_name: getExisting.name,
-            gender: getExisting.gender || 'Other',
-            phone: Number(getExisting.phone) || undefined,
-            email: getExisting.email || undefined,
-            address: getExisting.address || undefined
-        };
-
-        const patientServiceUrl = process.env.PATIENT_SERVICE_URL || 'http://127.0.0.1:5001/api/patients';
-        try {
-            await axios.post(patientServiceUrl, patientsData, {
-                headers: { authorization: `Bearer ${token}` }
-            });
-        } catch (patientErr) {
-            console.warn('Patient creation during status conversion failed:', patientErr.message);
-        }
-    }
+export const updateStatus = async (enquiryId, status, userId, clinicId = null, role = null) => {
+    await getEnquiryById(enquiryId, clinicId, role);
 
     const updated = await enquiryRepo.updateStatus(enquiryId, status, userId);
     if (!updated) {
@@ -197,49 +136,74 @@ export const updateStatus = async (enquiryId, status, userId, token) => {
     return updated;
 };
 
-export const convertEnquiry = async (id, conversionData = {}, userId, token) => {
-    const existing = await enquiryRepo.findById(id);
-    if (!existing) {
-        throw new AppError('Enquiry not found', 404);
-    }
+export const convertEnquiry = async (id, conversionData = {}, userId, token, clinicId = null, role = null) => {
+    const existing = await getEnquiryById(id, clinicId, role);
 
-    const { convertedPatientId, convertedAppointmentId, createPatient = false } = conversionData;
-    let finalPatientId = convertedPatientId || existing.convertedPatientId;
+    const effectiveClinicId = clinicId || existing.clinicId;
+    let finalPatientId = conversionData.convertedPatientId || existing.convertedPatientId;
+    let finalAppointmentId = conversionData.convertedAppointmentId || existing.convertedAppointmentId;
 
-    if (createPatient && !finalPatientId && token) {
+    // Atomically create patient profile if not already assigned
+    if (!finalPatientId) {
         try {
-            const patientServiceUrl = process.env.PATIENT_SERVICE_URL || 'http://127.0.0.1:5001/api/patients';
+            const patientServiceUrl = process.env.PATIENT_SERVICE_URL || 'http://127.0.0.1:5002/api/patients';
+            const headers = token ? { authorization: `Bearer ${token}` } : {};
+
             const response = await axios.post(patientServiceUrl, {
                 full_name: existing.name,
-                phone: Number(existing.phone) || undefined,
-                email: existing.email,
-                note: `Converted from lead: ${existing.serviceRequested || ''} - ${existing.message || ''}`
-            }, {
-                headers: { authorization: `Bearer ${token}` }
-            });
+                phone: existing.phone,
+                email: existing.email || undefined,
+                address: existing.address || '',
+                note: `Converted from lead (${existing.source}): ${existing.interestedService || ''} - ${existing.notes || ''}`,
+                clinicId: effectiveClinicId ? String(effectiveClinicId) : undefined,
+                clinicName: existing.clinicName || ''
+            }, { headers, timeout: 5000 });
 
             if (response.data?.data?._id || response.data?.data?.id) {
                 finalPatientId = response.data.data._id || response.data.data.id;
             }
         } catch (err) {
-            console.warn('Patient creation from lead returned an error:', err.message);
+            console.warn('[enquiry-service] Auto patient creation error:', err.message);
+        }
+    }
+
+    // Optionally schedule first appointment
+    if (conversionData.scheduleAppointment && finalPatientId) {
+        try {
+            const appointmentServiceUrl = process.env.APPOINTMENT_SERVICE_URL || 'http://127.0.0.1:5004/api/appointments';
+            const headers = token ? { authorization: `Bearer ${token}` } : {};
+
+            const apptRes = await axios.post(appointmentServiceUrl, {
+                patient: String(finalPatientId),
+                doctor: conversionData.doctorId || existing.preferredDoctorId || 'DOC-01',
+                date: conversionData.date || existing.preferredDate || new Date().toISOString().split('T')[0],
+                start_time: conversionData.start_time || existing.preferredTime || '10:00',
+                service: existing.interestedService || 'First Consultation',
+                visit_type: 'First Visit',
+                reasonForVisit: `First visit converted from lead: ${existing.notes || ''}`,
+                clinicId: effectiveClinicId ? String(effectiveClinicId) : undefined,
+                clinicName: existing.clinicName || ''
+            }, { headers, timeout: 5000 });
+
+            if (apptRes.data?.data?._id || apptRes.data?.data?.id) {
+                finalAppointmentId = apptRes.data.data._id || apptRes.data.data.id;
+            }
+        } catch (apptErr) {
+            console.warn('[enquiry-service] Appointment booking failed during lead conversion:', apptErr.message);
         }
     }
 
     const updatePayload = {
-        status: 'Converted',
+        status: 'CONVERTED',
         convertedPatientId: finalPatientId,
-        convertedAppointmentId: convertedAppointmentId || existing.convertedAppointmentId,
+        convertedAppointmentId: finalAppointmentId,
         lastUpdatedBy: userId || 'system'
     };
 
     return await enquiryRepo.updateById(id, updatePayload);
 };
 
-export const deleteEnquiry = async (id) => {
-    const existing = await enquiryRepo.findById(id);
-    if (!existing) {
-        throw new AppError('Enquiry not found', 404);
-    }
+export const deleteEnquiry = async (id, clinicId = null, role = null) => {
+    await getEnquiryById(id, clinicId, role);
     return await enquiryRepo.deleteById(id);
 };

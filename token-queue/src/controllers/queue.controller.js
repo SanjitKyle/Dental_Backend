@@ -29,11 +29,11 @@ export const getLiveQueue = async (req, res, next) => {
       doctorId,
       date,
       clinicId: req.clinicId,
-      userRole: req.userRole,
+      userRole: req.userRole || req.role,
     });
     res.status(200).json({
       success: true,
-      count: queue.length,
+      message: 'Live queue fetched successfully',
       data: queue,
     });
   } catch (err) {
@@ -46,7 +46,7 @@ export const updateStatus = async (req, res, next) => {
     const { id } = req.params;
     const { status } = req.body;
 
-    const updated = await queueService.changeTokenStatus(id, status);
+    const updated = await queueService.changeTokenStatus(id, status, req.clinicId, req.userRole || req.role);
     res.status(200).json({
       success: true,
       message: `Token status updated to ${status}`,
@@ -68,12 +68,19 @@ export const listTokens = async (req, res, next) => {
       status,
       date,
       clinicId: req.clinicId,
-      userRole: req.userRole,
+      userRole: req.userRole || req.role,
     });
 
     res.status(200).json({
       success: true,
-      ...result,
+      message: 'Queue tokens fetched successfully',
+      data: result.tokens,
+      meta: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
     });
   } catch (err) {
     next(err);

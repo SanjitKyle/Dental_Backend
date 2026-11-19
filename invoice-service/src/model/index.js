@@ -1,73 +1,108 @@
 import mongoose from 'mongoose';
 
 const lineItemSchema = new mongoose.Schema({
-  description: { type: String, required: true },          // Service name
-  qty:          { type: Number, required: true, default: 1 },
-  rate:         { type: Number, required: true },          // Price per unit
-  discount:     { type: Number, default: 0 },              // % discount on this item
-  amount:       { type: Number },                          // Computed: qty * rate * (1 - discount/100)
+  description: { type: String, required: [true, 'Item description is required'], trim: true },
+  qty: { type: Number, required: true, default: 1 },
+  rate: { type: Number, required: true },
+  discount: { type: Number, default: 0 },
+  amount: { type: Number },
 }, { _id: false });
 
 const invoiceSchema = new mongoose.Schema({
-  // ── Auto-generated ──────────────────────────
-  invoiceNumber: { type: String, unique: true },           // e.g. INV-2024-001
-
-  // ── Patient Info ────────────────────────────
-  patientId:    { type:String},
-
-  // ── Clinic / Doctor Info ─────────────────────
-  doctorId:     { type:String },
-
-  // ── Appointment Link (optional) ──────────────
-  appointmentId: { type:String },
-
-  // ── Dates ────────────────────────────────────
-  invoiceDate:  { type: Date, required: true, default: Date.now },
-  dueDate:      { type: Date },
-
-  // ── Line Items ────────────────────────────────
-  items:        { type: [lineItemSchema], required: true },
-
-  // ── Financials ────────────────────────────────
-  subtotal:     { type: Number, required: true },          // Sum of all line items after item-level discounts
-  taxPercent:   { type: Number, default: 0 },              // e.g. 18 for 18% GST
-  taxAmount:    { type: Number, default: 0 },
-  totalAmount:  { type: Number, required: true },          // subtotal + taxAmount
-
-  // ── Payment ───────────────────────────────────
+  clinicId: {
+    type: String,
+    required: [true, 'Clinic ID is required'],
+    index: true,
+  },
+  clinicName: {
+    type: String,
+    default: '',
+  },
+  invoiceNumber: {
+    type: String,
+    unique: true,
+    required: true,
+    index: true,
+  },
+  patientId: {
+    type: String,
+    required: [true, 'Patient ID is required'],
+    index: true,
+  },
+  doctorId: {
+    type: String,
+    default: null,
+    index: true,
+  },
+  appointmentId: {
+    type: String,
+    default: null,
+  },
+  invoiceDate: {
+    type: Date,
+    default: Date.now,
+  },
+  dueDate: {
+    type: Date,
+  },
+  items: {
+    type: [lineItemSchema],
+    required: true,
+  },
+  subtotal: {
+    type: Number,
+    required: true,
+  },
+  taxPercent: {
+    type: Number,
+    default: 0,
+  },
+  taxAmount: {
+    type: Number,
+    default: 0,
+  },
+  totalAmount: {
+    type: Number,
+    required: true,
+  },
   paymentMethod: {
     type: String,
-    enum: ['Cash', 'Credit Card', 'Debit Card', 'UPI', 'Bank Transfer', 'Insurance'],
-    default: 'Cash'
+    enum: ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Bank Transfer', 'Insurance'],
+    default: 'Cash',
   },
-  paymentDate:  { type: Date },                            // When payment was received
-
-  // ── Status ────────────────────────────────────
+  paymentDate: {
+    type: Date,
+    default: null,
+  },
   status: {
     type: String,
-    enum: ['Pending', 'Paid', 'Overdue', 'Cancelled'],
-    default: 'Pending'
+    enum: ['Paid', 'Pending', 'Overdue', 'Cancelled'],
+    default: 'Pending',
+    index: true,
   },
+  notes: {
+    type: String,
+    default: '',
+  },
+  createdBy: {
+    type: String,
+  },
+}, { timestamps: true });
 
-  // ── Notes ─────────────────────────────────────
-  notes:        { type: String },
-
-  // ── Audit & SaaS Multi-tenancy ───────────────
-  createdBy:    { type: String },
-  clinicId:     { type: String, default: null, index: true },
-  clinicName:   { type: String, default: null },
-
-}, { timestamps: true });   // adds createdAt, updatedAt automatically
-
-invoiceSchema.index({ clinicId: 1, createdAt: -1 });
-
-// Auto-generate invoice number before save
-invoiceSchema.pre('save', async function () {
+// Auto-generate invoice number INV-YYYY-XXXX
+invoiceSchema.pre('validate', async function () {
   if (!this.invoiceNumber) {
     const year = new Date().getFullYear();
-    const count = await mongoose.model('Invoice').countDocuments();
-    this.invoiceNumber = `INV-${year}-${String(count + 1).padStart(3, '0')}`;
+    const count = await mongoose.model('Invoice').countDocuments({ clinicId: this.clinicId });
+    this.invoiceNumber = `INV-${year}-${String(count + 1).padStart(4, '0')}`;
   }
 });
 
-export default mongoose.model('Invoice', invoiceSchema);
+// Indexes
+invoiceSchema.index({ clinicId: 1, createdAt: -1 });
+invoiceSchema.index({ clinicId: 1, status: 1, invoiceNumber: 1 });
+invoiceSchema.index({ clinicId: 1, patientId: 1 });
+invoiceSchema.index({ clinicId: 1, doctorId: 1 });
+
+const Invoice = mongoose.models.Invoice || mongoose.model('Invoice', invoiceSchema);
+export default Invoice;

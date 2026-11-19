@@ -8,26 +8,58 @@ const authMiddleware = async (req, res, next) => {
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
             return res.status(401).json({
                 success: false,
-                message: 'Unauthorized: No token provided'
+                message: 'Unauthorized: No token provided',
+                errors: [{ message: 'Bearer token missing' }]
             });
         }
 
         const token = authHeader.split(' ')[1];
-        const secret = process.env.JWT_SECRET || process.env.SECRET_KEY || 'defaultSecret';
+        const secret = process.env.JWT_SECRET || process.env.SECRET_KEY || 'HOSPITAL_MAN';
         const decoded = jwt.verify(token, secret);
 
-        req.userId = decoded?._id || decoded?.id || decoded?.userId;
-        req.userRole = decoded?.role;
-        req.role = decoded?.role;
-        req.clinicId = decoded?.clinicId || null;
+        const role = decoded?.role === 'clinic_admin' ? 'admin' : (decoded?.role || 'staff');
+
+        req.user = {
+            ...decoded,
+            userId: decoded?._id || decoded?.id || decoded?.userId,
+            clinicId: decoded?.clinicId || null,
+            role,
+            permissions: decoded?.permissions || []
+        };
+
+        req.userId = req.user.userId;
+        req.userRole = req.user.role;
+        req.role = req.user.role;
+        req.clinicId = req.user.clinicId;
         req.clinicName = decoded?.clinicName || null;
+        req.permissions = req.user.permissions;
+
         next();
     } catch (error) {
         return res.status(401).json({
             success: false,
-            message: 'Invalid or expired token'
+            message: 'Invalid or expired token',
+            errors: [{ message: error.message || 'Invalid or expired token' }]
         });
     }
+};
+
+export const requireDoctorOrAdmin = (req, res, next) => {
+    if (!req.user) {
+        return res.status(401).json({
+            success: false,
+            message: "Unauthorized",
+            errors: [{ message: "Authentication required" }]
+        });
+    }
+    if (req.role === 'admin' || req.role === 'super_admin' || req.role === 'doctor') {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        message: "Forbidden: Only Dermatologists, Cosmetologists, or Clinic Admins can mutate skin charts",
+        errors: [{ message: "Requires doctor or admin role" }]
+    });
 };
 
 export default authMiddleware;

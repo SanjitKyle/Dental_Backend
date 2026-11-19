@@ -1,14 +1,23 @@
-// routes entry point for appointment-service
 import express from 'express';
-import { Auth } from '../middleware/index.js';
+import { Auth, requireAppointmentPermission } from '../middleware/index.js';
 import * as AppointmentController from '../controllers/index.js';
 
-const AppointmentRouter = express.Router()
+const router = express.Router();
 
-AppointmentRouter.post("/", Auth, AppointmentController.createAppointment);
-AppointmentRouter.get("/", Auth, AppointmentController.getAppointments);
-AppointmentRouter.get("/:id", Auth, AppointmentController.getAppointmentById);
-AppointmentRouter.post("/:id", Auth, AppointmentController.updateAppointment);
-AppointmentRouter.post("/delete/:id", Auth, AppointmentController.deleteAppointment);
+/**
+ * @swagger
+ * tags:
+ *   name: Appointments
+ *   description: Clinical booking, slot management, and appointment statistics
+ */
 
-export default AppointmentRouter;
+router.post("/", Auth, AppointmentController.createAppointment);
+router.get("/", Auth, AppointmentController.getAppointments);
+router.get("/stats/today", Auth, AppointmentController.getTodayStats);
+router.get("/:id", Auth, AppointmentController.getAppointmentById);
+router.put("/:id", Auth, requireAppointmentPermission, AppointmentController.updateAppointment);
+router.post("/:id", Auth, requireAppointmentPermission, AppointmentController.updateAppointment);
+router.delete("/:id", Auth, requireAppointmentPermission, AppointmentController.deleteAppointment);
+router.post("/delete/:id", Auth, requireAppointmentPermission, AppointmentController.deleteAppointment);
+
+export default router;

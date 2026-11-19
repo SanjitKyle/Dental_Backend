@@ -1,6 +1,6 @@
 import express from 'express';
 import * as clinicController from '../controllers/clinic.controller.js';
-import authMiddleware from '../middleware/auth.middleware.js';
+import authMiddleware, { requireAdmin, requireSuperAdmin } from '../middleware/auth.middleware.js';
 
 const router = express.Router();
 
@@ -53,6 +53,77 @@ router.post('/tenant-only', clinicController.createTenantOnly);
  *         description: Clinic profile data
  */
 router.get('/me', authMiddleware, clinicController.getMyClinic);
+router.patch('/me', authMiddleware, requireAdmin, clinicController.updateMyClinic);
+router.put('/me', authMiddleware, requireAdmin, clinicController.updateMyClinic);
+router.get('/dashboard/stats', authMiddleware, clinicController.getDashboardStats);
+
+
+/**
+ * @swagger
+ * /api/clinics/me/upgrade-plan:
+ *   post:
+ *     summary: Self-serve upgrade clinic subscription plan (STARTER, PRO, ENTERPRISE)
+ *     tags: [Clinics]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [plan]
+ *             properties:
+ *               plan: { type: string, enum: [STARTER, PRO, ENTERPRISE] }
+ *     responses:
+ *       200:
+ *         description: Clinic plan upgraded successfully
+ */
+router.post('/me/upgrade-plan', authMiddleware, clinicController.upgradeMyPlan);
+
+/**
+ * @swagger
+ * /api/clinics/{id}/entitlements:
+ *   get:
+ *     summary: Check subscription status, validity, and plan limits
+ *     tags: [Clinics]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Clinic entitlements and status
+ *       403:
+ *         description: Subscription expired or clinic suspended
+ */
+router.get('/:id/entitlements', clinicController.getEntitlements);
+
+/**
+ * @swagger
+ * /api/clinics/subscription/webhook:
+ *   post:
+ *     summary: Stripe / Razorpay billing webhook receiver
+ *     tags: [Clinics]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [clinicId, event]
+ *             properties:
+ *               clinicId: { type: string }
+ *               event: { type: string }
+ *               plan: { type: string }
+ *               status: { type: string }
+ *     responses:
+ *       200:
+ *         description: Webhook processed
+ */
+router.post('/subscription/webhook', clinicController.handleBillingWebhook);
+
 
 /**
  * @swagger
@@ -70,9 +141,108 @@ router.patch('/me', authMiddleware, clinicController.updateMyClinic);
 
 /**
  * Super Admin Routes
+ *
+ * All routes below require a JWT with role `super_admin`.
  */
-router.get('/', authMiddleware, clinicController.listClinics);
-router.get('/stats/metrics', authMiddleware, clinicController.getMetrics);
-router.patch('/:id/status', authMiddleware, clinicController.setClinicActiveStatus);
+/**
+ * @swagger
+ * /api/clinics:
+ *   get:
+ *     summary: List clinics (Super Admin)
+ *     tags: [Clinics]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema: { type: integer, minimum: 1, default: 1 }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *       - in: query
+ *         name: plan
+ *         schema: { type: string, enum: [ALL, TRIAL, STARTER, PRO, ENTERPRISE] }
+ *       - in: query
+ *         name: status
+ *         schema: { type: string, enum: [ALL, ACTIVE, PAST_DUE, CANCELLED, EXPIRED] }
+ *       - in: query
+ *         name: search
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Paginated clinics
+ *       403:
+ *         description: Super Admin role required
+ */
+router.get('/', authMiddleware, requireSuperAdmin, clinicController.listClinics);
+/**
+ * @swagger
+ * /api/clinics/stats/metrics:
+ *   get:
+ *     summary: Get platform clinic and subscription metrics (Super Admin)
+ *     tags: [Clinics]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Clinic totals and subscription statuses
+ */
+router.get('/stats/metrics', authMiddleware, requireSuperAdmin, clinicController.getMetrics);
+/**
+ * @swagger
+ * /api/clinics/{id}/status:
+ *   patch:
+ *     summary: Activate or suspend a clinic (Super Admin)
+ *     tags: [Clinics]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [isActive]
+ *             properties:
+ *               isActive: { type: boolean }
+ *     responses:
+ *       200:
+ *         description: Clinic status updated
+ */
+router.patch('/:id/status', authMiddleware, requireSuperAdmin, clinicController.setClinicActiveStatus);
+/**
+ * @swagger
+ * /api/clinics/{id}/subscription:
+ *   patch:
+ *     summary: Update clinic plan and subscription dates/status (Super Admin)
+ *     tags: [Clinics]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               plan: { type: string, enum: [TRIAL, STARTER, PRO, ENTERPRISE] }
+ *               status: { type: string, enum: [ACTIVE, PAST_DUE, CANCELLED, EXPIRED] }
+ *               trialEndsAt: { type: string, format: date-time, nullable: true }
+ *               currentPeriodEnd: { type: string, format: date-time, nullable: true }
+ *     responses:
+ *       200:
+ *         description: Subscription updated
+ */
+router.patch('/:id/subscription', authMiddleware, requireSuperAdmin, clinicController.updateClinicSubscription);
 
 export default router;

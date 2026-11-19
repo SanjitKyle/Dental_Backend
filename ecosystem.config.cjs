@@ -15,7 +15,9 @@ module.exports = {
         STAFF_SERVICE_URL: "http://127.0.0.1:5008",
         INVOICE_SERVICE_URL: "http://127.0.0.1:5010",
         QUEUE_SERVICE_URL: "http://127.0.0.1:5011",
-        CLINIC_SERVICE_URL: "http://127.0.0.1:5012"
+        CLINIC_SERVICE_URL: "http://127.0.0.1:5012",
+        LAB_SERVICE_URL: "http://127.0.0.1:5013",
+        AI_SERVICE_URL: "http://127.0.0.1:5009"
       }
     },
 
@@ -143,6 +145,25 @@ module.exports = {
         MONGO_URI: "mongodb+srv://kylefront74_db_user:ZkVygiRH8VLigqmr@cluster0.o0leu0w.mongodb.net/dental_clinics?retryWrites=true&w=majority&appName=Cluster0",
         JWT_SECRET: "HOSPITAL_MAN",
         AUTH_SERVICE_URL: "http://127.0.0.1:5001/api/auth"
+      }
+    },
+    {
+      name: "lab-service",
+      script: "./lab-service/src/server.js",
+      env: {
+        PORT: 5013,
+        MONGO_URI: "mongodb+srv://kylefront74_db_user:ZkVygiRH8VLigqmr@cluster0.o0leu0w.mongodb.net/dental_lab_orders?retryWrites=true&w=majority&appName=Cluster0",
+        JWT_SECRET: "HOSPITAL_MAN"
+      }
+    },
+    {
+      name: "ai-service",
+      script: "./ai-service/src/server.js",
+      env: {
+        PORT: 5009,
+        NODE_TLS_REJECT_UNAUTHORIZED: "0",
+        JWT_SECRET: "HOSPITAL_MAN",
+        PATIENT_SERVICE_URL: "http://127.0.0.1:5002"
       }
     }
   ]

@@ -1,11 +1,17 @@
 import * as DoctorService from '../services/doctor.service.js';
 
-// Create a new Doctor Profile
 export const createDoctor = async (req, res, next) => {
     try {
-        const clinicId = req.clinicId || req.body.clinicId || null;
-        const clinicName = req.clinicName || req.body.clinicName || null;
-        const doctorData = { ...req.body, clinicId, clinicName };
+        const clinicId = req.clinicId || req.body.clinicId;
+        if (!clinicId) {
+            return res.status(400).json({
+                success: false,
+                message: "Clinic ID is required",
+                errors: [{ message: "No clinic association found" }]
+            });
+        }
+        const clinicName = req.clinicName || req.body.clinicName || '';
+        const doctorData = { ...req.body, clinicId: String(clinicId), clinicName };
         const newDoctor = await DoctorService.createDoctor(doctorData);
         res.status(201).json({
             success: true,
@@ -17,36 +23,53 @@ export const createDoctor = async (req, res, next) => {
     }
 };
 
-// Get all Doctors (with pagination and filters)
 export const getAllDoctors = async (req, res, next) => {
     try {
-        const { page: rawPage, limit: rawLimit, offset: rawOffset, all, ...filterQuery } = req.query;
+        const { page: rawPage, limit: rawLimit, status, search, ...filterQuery } = req.query;
         const page = Math.max(1, parseInt(rawPage, 10) || 1);
-        const limit = Math.max(1, parseInt(rawLimit, 10) || 500);
-        const offset = rawOffset !== undefined ? Math.max(0, parseInt(rawOffset, 10) || 0) : (page - 1) * limit;
+        const limit = Math.max(1, parseInt(rawLimit, 10) || 20);
+        const skip = (page - 1) * limit;
 
-        const clinicId = req.clinicId || req.query.clinicId || null;
-        let query = { ...filterQuery };
-        if (req.role === 'super_admin') {
-            if (clinicId) query.clinicId = String(clinicId);
-        } else if (clinicId) {
-            query.clinicId = String(clinicId);
-        } else {
-            query.clinicId = '__unauthorized_no_clinic__';
+        const clinicId = req.clinicId;
+        if (!clinicId && req.role !== 'super_admin') {
+            return res.status(403).json({
+                success: false,
+                message: "No clinic association found in token",
+                errors: [{ message: "Clinic access required" }]
+            });
         }
 
-        const { doctors, total } = await DoctorService.getAllDoctors({ query, limit, skip: offset });
+        let query = {};
+        if (req.role !== 'super_admin' || clinicId) {
+            query.clinicId = String(clinicId);
+        }
+
+        if (status) {
+            query.status = status;
+        }
+
+        if (search) {
+            const regex = new RegExp(search.trim(), 'i');
+            query.$or = [
+                { full_name: regex },
+                { specialization: regex },
+                { phone: regex },
+                { email: regex }
+            ];
+        }
+
+        const { doctors, total } = await DoctorService.getAllDoctors({ query, limit, skip });
+        const totalPages = Math.ceil(total / limit) || 1;
+
         res.status(200).json({
             success: true,
+            message: "Doctors fetched successfully",
             data: doctors,
-            pagination: {
-                total,
+            meta: {
                 page,
                 limit,
-                offset,
-                totalPages: Math.ceil(total / limit),
-                hasNextPage: offset + limit < total,
-                hasPrevPage: offset > 0 || page > 1
+                total,
+                totalPages
             }
         });
     } catch (err) {
@@ -54,35 +77,44 @@ export const getAllDoctors = async (req, res, next) => {
     }
 };
 
-// Get a specific Doctor Profile by ID
 export const getDoctorById = async (req, res, next) => {
     try {
         const doctor = await DoctorService.getDoctorById(req.params.id);
         if (doctor && req.clinicId && req.role !== 'super_admin') {
             if (doctor.clinicId && String(doctor.clinicId) !== String(req.clinicId)) {
-                return res.status(403).json({ success: false, message: "Access denied to doctor from another clinic" });
+                return res.status(403).json({
+                    success: false,
+                    message: "Access denied to doctor from another clinic",
+                    errors: [{ message: "Doctor belongs to another clinic tenant" }]
+                });
             }
         }
-        res.status(200).json({ success: true, data: doctor });
+        res.status(200).json({
+            success: true,
+            message: "Doctor details fetched successfully",
+            data: doctor
+        });
     } catch (err) {
         next(err);
     }
 };
 
-// Get Doctor Full Profile (Doctor DB + Auth DB)
 export const getDoctorFullProfile = async (req, res, next) => {
     try {
         const fullProfile = await DoctorService.getDoctorFullProfile(req.params.userId);
-        res.status(200).json({ success: true, data: fullProfile });
+        res.status(200).json({
+            success: true,
+            message: "Doctor full profile fetched successfully",
+            data: fullProfile
+        });
     } catch (err) {
         next(err);
     }
 };
 
-// Update Doctor Profile
 export const updateDoctor = async (req, res, next) => {
     try {
-        const updatedDoctor = await DoctorService.updateDoctor(req.params.id, req.body);
+        const updatedDoctor = await DoctorService.updateDoctor(req.params.id, req.body, req.clinicId, req.role);
         res.status(200).json({
             success: true,
             message: "Doctor updated successfully",
@@ -93,13 +125,13 @@ export const updateDoctor = async (req, res, next) => {
     }
 };
 
-// Delete Doctor
 export const deleteDoctor = async (req, res, next) => {
     try {
-        await DoctorService.deleteDoctor(req.params.id);
+        // Soft deactivate or archive
+        await DoctorService.updateDoctor(req.params.id, { status: 'Inactive' }, req.clinicId, req.role);
         res.status(200).json({
             success: true,
-            message: "Doctor deleted successfully"
+            message: "Doctor deactivated successfully"
         });
     } catch (err) {
         next(err);

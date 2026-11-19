@@ -1,14 +1,19 @@
 import mongoose from 'mongoose';
 
-
 const EnquirySchema = new mongoose.Schema({
+    clinicId: {
+        type: String,
+        default: null,
+        index: true
+    },
+    clinicName: {
+        type: String,
+        default: ''
+    },
     name: {
         type: String,
-        required: [true, 'Patient name is required'],
+        required: [true, 'Patient / lead name is required'],
         trim: true
-    },
-    gender:{
-        type:String
     },
     phone: {
         type: String,
@@ -19,15 +24,62 @@ const EnquirySchema = new mongoose.Schema({
     email: {
         type: String,
         trim: true,
-        lowercase: true
+        lowercase: true,
+        default: ''
     },
-    address:{
-        type:String
+    source: {
+        type: String,
+        enum: [
+            'Website', 'Walk-in', 'Instagram/Social', 'Social Media', 'Referral', 'Phone Call', 'Google Ad', 'Other'
+        ],
+        default: 'Website'
+    },
+    interestedService: {
+        type: String,
+        trim: true,
+        default: 'General Consultation'
     },
     serviceRequested: {
         type: String,
         trim: true,
         default: 'General Consultation'
+    },
+    status: {
+        type: String,
+        enum: [
+            'NEW', 'IN_PROGRESS', 'CONVERTED', 'LOST',
+            'New', 'Contacted', 'Follow-up Needed', 'Appointment Booked', 'Converted', 'Lost', 'Closed'
+        ],
+        default: 'NEW',
+        index: true
+    },
+    followUpDate: {
+        type: mongoose.Schema.Types.Mixed,
+        default: null
+    },
+    notes: {
+        type: String,
+        default: ''
+    },
+    message: {
+        type: String,
+        default: ''
+    },
+    internal_notes: {
+        type: String,
+        default: ''
+    },
+    convertedPatientId: {
+        type: String,
+        default: null
+    },
+    convertedAppointmentId: {
+        type: String,
+        default: null
+    },
+    assignedTo: {
+        userId: { type: String, default: null },
+        name: { type: String, default: null }
     },
     preferredDoctorId: {
         type: String,
@@ -45,72 +97,31 @@ const EnquirySchema = new mongoose.Schema({
         type: String,
         default: null
     },
-    message: {
-        type: String,
-        trim: true,
-        default: ''
-    },
-    source: {
-        type: String,
-        enum: ['Website', 'Phone Call', 'Walk-in', 'Social Media', 'Google Ad', 'Referral', 'Other'],
-        default: 'Website'
-    },
-    status: {
-        type: String,
-        enum: [
-            'New',                    // 1. Fresh lead, not contacted yet
-            'Contacted',              // 2. Staff has called/messaged the lead
-            'Follow-up Needed',       // 3. Patient requested a callback later
-            'Appointment Booked',     // 4. (Replaces 'Appointmented') An appointment slot has been scheduled
-            'Converted',              // 5. Patient arrived, registered, and received treatment
-            'Lost',                   // 6. Lead declined, price too high, or unreachable
-            'Closed'                  // 7. Completed or invalid/spam inquiry
-        ], 
-        default: 'New',
-    },
-    priority: {
-        type: String,
-        enum: ['Low', 'Medium', 'High', 'Urgent'],
-        default: 'Medium'
-    },
-    assignedTo: {
-        userId: { type: String, default: null },
-        name: { type: String, default: null }
-    },
-    convertedPatientId: {
-        type: String,
-        default: null
-    },
-    convertedAppointmentId: {
-        type: String,
-        default: null
-    },
-    cancellationReason: {
-        type: String,
-        default: null
-    },
     createdBy: {
         type: String,
         default: 'system'
-    },
-    lastUpdatedBy: {
-        type: String,
-        default: 'system'
-    },
-    internal_notes:{
-        type:String
-    },
-    clinicId: {
-        type: String,
-        default: null,
-        index: true
-    },
-    clinicName: {
-        type: String,
-        default: null
     }
 }, {
     timestamps: true
 });
 
-export default mongoose.model('Enquiry', EnquirySchema);
+EnquirySchema.pre('validate', function () {
+    if (this.interestedService && !this.serviceRequested) {
+        this.serviceRequested = this.interestedService;
+    } else if (this.serviceRequested && !this.interestedService) {
+        this.interestedService = this.serviceRequested;
+    }
+    if (this.notes && !this.message) {
+        this.message = this.notes;
+    } else if (this.message && !this.notes) {
+        this.notes = this.message;
+    }
+});
+
+// Indexes
+EnquirySchema.index({ clinicId: 1, createdAt: -1 });
+EnquirySchema.index({ clinicId: 1, status: 1 });
+EnquirySchema.index({ clinicId: 1, phone: 1 });
+
+const Enquiry = mongoose.models.Enquiry || mongoose.model('Enquiry', EnquirySchema);
+export default Enquiry;

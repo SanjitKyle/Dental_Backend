@@ -3,6 +3,41 @@ import * as DoctorRepository from '../repository/doctor.repository.js';
 import AppError from '../utils/AppError.js';
 
 export const createDoctor = async (doctorData) => {
+    // 0. SaaS Subscription & Plan Entitlement Verification
+    if (doctorData.clinicId) {
+        try {
+            const clinicUrl = process.env.CLINIC_SERVICE_URL || 'http://127.0.0.1:5012/api/clinics';
+            const entitlementRes = await axios.get(`${clinicUrl}/${doctorData.clinicId}/entitlements`);
+            const entitlement = entitlementRes.data?.data || entitlementRes.data;
+
+            if (entitlement && !entitlement.allowed) {
+                throw new AppError(entitlement.reason || "Clinic subscription is inactive", 403);
+            }
+
+            // Check if current doctor count has reached the plan's max limit
+            if (entitlement?.maxDoctors) {
+                const { total: currentCount } = await DoctorRepository.getAllDoctors({
+                    query: { clinicId: String(doctorData.clinicId) },
+                    limit: 1,
+                    skip: 0
+                });
+
+                if (currentCount >= entitlement.maxDoctors) {
+                    throw new AppError(
+                        `Doctor limit (${entitlement.maxDoctors}) reached for your ${entitlement.plan} plan. Please upgrade your subscription to add more doctors.`,
+                        403
+                    );
+                }
+            }
+        } catch (entitlementErr) {
+            if (entitlementErr instanceof AppError) throw entitlementErr;
+            if (entitlementErr.response?.data?.message) {
+                throw new AppError(entitlementErr.response.data.message, entitlementErr.response.status || 403);
+            }
+            console.warn("[doctor-service] Could not contact clinic-service for entitlement check:", entitlementErr.message);
+        }
+    }
+
     // 1. Create Auth Account first
     try {
         const authUrl = process.env.AUTH_SERVICE_URL || 'http://127.0.0.1:5001/api/auth';
@@ -85,18 +120,30 @@ export const getDoctorFullProfile = async (userId) => {
     };
 };
 
-export const updateDoctor = async (id, updateData) => {
-    const updated = await DoctorRepository.updateDoctor(id, updateData);
-    if (!updated) {
+export const updateDoctor = async (id, updateData, clinicId = null, role = null) => {
+    const existing = await DoctorRepository.getDoctorById(id);
+    if (!existing) {
         throw new AppError("Doctor not found", 404);
     }
+
+    if (role !== 'super_admin' && clinicId && existing.clinicId && String(existing.clinicId) !== String(clinicId)) {
+        throw new AppError("Forbidden: Cannot update doctor from another clinic", 403);
+    }
+
+    const updated = await DoctorRepository.updateDoctor(id, updateData);
     return updated;
 };
 
-export const deleteDoctor = async (id) => {
-    const deleted = await DoctorRepository.deleteDoctor(id);
-    if (!deleted) {
+export const deleteDoctor = async (id, clinicId = null, role = null) => {
+    const existing = await DoctorRepository.getDoctorById(id);
+    if (!existing) {
         throw new AppError("Doctor not found", 404);
     }
+
+    if (role !== 'super_admin' && clinicId && existing.clinicId && String(existing.clinicId) !== String(clinicId)) {
+        throw new AppError("Forbidden: Cannot delete doctor from another clinic", 403);
+    }
+
+    const deleted = await DoctorRepository.deleteDoctor(id);
     return deleted;
 };

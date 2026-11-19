@@ -4,16 +4,29 @@ export const createStaff = async (req, res, next) => {
     try {
         const token = req.headers.authorization ? req.headers.authorization.split(" ")[1] : '';
         const userId = req.userId;
-        const clinicId = req.clinicId || req.body.clinicId || null;
-        const clinicName = req.clinicName || req.body.clinicName || null;
+        const clinicId = req.clinicId || req.body.clinicId;
+        if (!clinicId) {
+            return res.status(400).json({
+                success: false,
+                message: "Clinic ID is required",
+                errors: [{ message: "No clinic association found" }]
+            });
+        }
+        const clinicName = req.clinicName || req.body.clinicName || '';
         const data = {
             ...req.body,
-            clinicId,
+            name: req.body.name || req.body.fullName,
+            phone: req.body.phone || req.body.phoneNumber,
+            clinicId: String(clinicId),
             clinicName,
             createdBy: userId
         };
         const savedStaff = await staffService.createStaff(data, token);
-        res.status(201).json({ success: true, data: savedStaff });
+        res.status(201).json({
+            success: true,
+            message: 'Staff member registered successfully',
+            data: savedStaff
+        });
     } catch (err) {
         next(err);
     }
@@ -22,12 +35,10 @@ export const createStaff = async (req, res, next) => {
 export const getStaff = async (req, res, next) => {
     try {
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-        const limit = Math.max(1, parseInt(req.query.limit, 10) || 500);
-        const offset = req.query.offset !== undefined
-            ? Math.max(0, parseInt(req.query.offset, 10) || 0)
-            : (page - 1) * limit;
+        const limit = Math.max(1, parseInt(req.query.limit, 10) || 20);
+        const skip = (page - 1) * limit;
 
-        const clinicId = req.clinicId || req.query.clinicId || null;
+        const clinicId = req.clinicId;
         const userId = req.userId;
         const role = req.role;
 
@@ -36,19 +47,20 @@ export const getStaff = async (req, res, next) => {
             userId, 
             role, 
             limit, 
-            skip: offset 
+            skip
         });
+
+        const totalPages = Math.ceil(total / limit) || 1;
+
         res.status(200).json({
             success: true,
+            message: 'Staff members fetched successfully',
             data: staffMembers,
-            pagination: {
-                total,
+            meta: {
                 page,
                 limit,
-                offset,
-                totalPages: Math.ceil(total / limit),
-                hasNextPage: offset + limit < total,
-                hasPrevPage: offset > 0 || page > 1
+                total,
+                totalPages
             }
         });
     } catch (err) {
@@ -58,8 +70,12 @@ export const getStaff = async (req, res, next) => {
 
 export const getStaffById = async (req, res, next) => {
     try {
-        const staff = await staffService.getStaffById(req.params.id);
-        res.status(200).json({ success: true, data: staff });
+        const staff = await staffService.getStaffById(req.params.id, req.clinicId, req.role);
+        res.status(200).json({
+            success: true,
+            message: 'Staff member details fetched successfully',
+            data: staff
+        });
     } catch (err) {
         next(err);
     }
@@ -67,8 +83,16 @@ export const getStaffById = async (req, res, next) => {
 
 export const updateStaff = async (req, res, next) => {
     try {
-        const staff = await staffService.updateStaff(req.params.id, req.body);
-        res.status(200).json({ success: true, data: staff });
+        const updateData = { ...req.body };
+        if (updateData.name && !updateData.fullName) updateData.fullName = updateData.name;
+        if (updateData.phone && !updateData.phoneNumber) updateData.phoneNumber = updateData.phone;
+
+        const staff = await staffService.updateStaff(req.params.id, updateData, req.clinicId, req.role);
+        res.status(200).json({
+            success: true,
+            message: 'Staff member updated successfully',
+            data: staff
+        });
     } catch (err) {
         next(err);
     }
@@ -76,8 +100,11 @@ export const updateStaff = async (req, res, next) => {
 
 export const deleteStaff = async (req, res, next) => {
     try {
-        await staffService.deleteStaff(req.params.id);
-        res.status(200).json({ success: true, message: 'Staff deleted successfully' });
+        await staffService.updateStaff(req.params.id, { status: 'Inactive' }, req.clinicId, req.role);
+        res.status(200).json({
+            success: true,
+            message: 'Staff account deactivated successfully'
+        });
     } catch (err) {
         next(err);
     }

@@ -9,7 +9,7 @@ dotenv.config();
 import cors from 'cors';
 import connectDB from './config/mongodb.js';
 import { setupSwagger } from './config/swagger.js';
-import OdontogramRouter from './routes/odontogram.routes.js';
+import SkinChartRouter from './routes/skinChart.routes.js';
 import AppError from './utils/AppError.js';
 import globalErrorHandler from './middleware/error.middleware.js';
 
@@ -21,18 +21,19 @@ app.use(express.urlencoded({ extended: true }));
 
 const PORT = process.env.PORT || 5005;
 
-// Routes
-app.use('/api/odontograms', OdontogramRouter);
+// Routes - primary route /api/skin-charts, and alias /api/odontograms
+app.use('/api/skin-charts', SkinChartRouter);
+app.use('/api/odontograms', SkinChartRouter);
 
 // Swagger Documentation
 setupSwagger(app);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
-    res.status(200).json({ status: 'UP', service: 'odontogram-service' });
+    res.status(200).json({ status: 'UP', service: 'skin-chart-service' });
 });
 
-// 1. Catch 404 for unhandled routes (Express 5 compatible)
+// 1. Catch 404 for unhandled routes
 app.use((req, res, next) => {
     next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404));
 });
@@ -41,7 +42,7 @@ app.use((req, res, next) => {
 app.use(globalErrorHandler);
 
 const server = app.listen(PORT, () => {
-    console.log(`Odontogram service is running on port ${PORT}`);
+    console.log(`SkinChart / Odontogram service is running on port ${PORT}`);
     connectDB();
 });
 

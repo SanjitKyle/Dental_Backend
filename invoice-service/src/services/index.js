@@ -1,16 +1,18 @@
 import * as repository from '../repository/index.js';
 import AppError from '../utils/AppError.js';
 
-// Helper: Calculate line item totals, subtotal, taxAmount, and totalAmount
-const calculateFinancials = (items = [], taxPercent = 0) => {
+export const calculateFinancials = (items = [], taxPercent = 0) => {
     let subtotal = 0;
 
     const computedItems = items.map((item) => {
         const qty = Math.max(1, Number(item.qty) || 1);
         const rate = Math.max(0, Number(item.rate) || 0);
-        const discount = Math.min(100, Math.max(0, Number(item.discount) || 0));
+        let discount = Number(item.discount) || 0;
+        
+        // ItemTotal = (item.rate * item.qty) - item.discount
+        let itemTotal = (rate * qty) - discount;
+        if (itemTotal < 0) itemTotal = 0;
 
-        const itemTotal = qty * rate * (1 - discount / 100);
         subtotal += itemTotal;
 
         return {
@@ -47,33 +49,32 @@ export const createInvoice = async (data) => {
         ...data,
         ...financials,
         status: data.status || 'Pending',
-        paymentDate: data.status === 'Paid' ? (data.paymentDate || new Date()) : undefined
+        paymentDate: data.status === 'Paid' ? (data.paymentDate || new Date()) : (data.paymentDate || null)
     };
 
     return await repository.createInvoice(invoicePayload);
 };
 
-export const getInvoices = async ({ query = {}, skip = 0, limit = 10 }) => {
+export const getInvoices = async ({ query = {}, skip = 0, limit = 20 }) => {
     return await repository.getInvoices({ query, skip, limit });
 };
 
-export const getInvoiceById = async (id) => {
+export const getInvoiceById = async (id, clinicId = null, role = null) => {
     const invoice = await repository.getInvoiceById(id);
     if (!invoice) {
         throw new AppError('Invoice not found with that ID', 404);
     }
+    if (role !== 'super_admin' && clinicId && invoice.clinicId && String(invoice.clinicId) !== String(clinicId)) {
+        throw new AppError('Forbidden: Cannot access invoice from another clinic', 403);
+    }
     return invoice;
 };
 
-export const updateInvoice = async (id, data) => {
-    const existing = await repository.getInvoiceById(id);
-    if (!existing) {
-        throw new AppError('Invoice not found with that ID', 404);
-    }
+export const updateInvoice = async (id, data, clinicId = null, role = null) => {
+    const existing = await getInvoiceById(id, clinicId, role);
 
     let updatedPayload = { ...data };
 
-    // If items or taxPercent were modified, recalculate financials
     if (data.items || data.taxPercent !== undefined) {
         const itemsToUse = data.items || existing.items;
         const taxToUse = data.taxPercent !== undefined ? data.taxPercent : existing.taxPercent;
@@ -81,19 +82,14 @@ export const updateInvoice = async (id, data) => {
         updatedPayload = { ...updatedPayload, ...financials };
     }
 
-    // Status transition: If changing to Paid and no paymentDate set, auto-record current time
-    if (data.status === 'Paid' && !data.paymentDate && !existing.paymentDate) {
+    if (data.status === 'Paid' && !existing.paymentDate && !data.paymentDate) {
         updatedPayload.paymentDate = new Date();
     }
 
-    const updated = await repository.updateInvoice(id, updatedPayload);
-    return updated;
+    return await repository.updateInvoice(id, updatedPayload);
 };
 
-export const deleteInvoice = async (id) => {
-    const deleted = await repository.deleteInvoice(id);
-    if (!deleted) {
-        throw new AppError('Invoice not found with that ID', 404);
-    }
-    return deleted;
+export const deleteInvoice = async (id, clinicId = null, role = null) => {
+    await getInvoiceById(id, clinicId, role);
+    return await repository.deleteInvoice(id);
 };

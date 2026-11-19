@@ -8,20 +8,24 @@ const ClinicSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    tagline: {
+      type: String,
+      default: 'Specialized Dermatology & Cosmetology Care',
+      trim: true,
+    },
     ownerName: {
       type: String,
-      required: [true, 'Owner / Principal Doctor name is required'],
       trim: true,
+      default: 'Medical Director',
     },
     ownerEmail: {
       type: String,
-      required: [true, 'Owner email is required'],
       lowercase: true,
       trim: true,
       index: true,
     },
     ownerUserId: {
-      type: String, // Reference to Auth Service user _id
+      type: String,
       default: null,
     },
     phone: {
@@ -35,27 +39,66 @@ const ClinicSchema = new mongoose.Schema(
       lowercase: true,
     },
     address: {
-      street: { type: String, default: '' },
-      city: { type: String, default: '' },
-      state: { type: String, default: '' },
-      pincode: { type: String, default: '' },
-    },
-    logo: {
-      type: String, // URL / base64 for invoice and prescription letterheads
+      type: mongoose.Schema.Types.Mixed,
       default: '',
     },
-    gstin: {
-      type: String, // Tax identification number for A4 billing
+    city: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    state: {
+      type: String,
       default: '',
       trim: true,
     },
     website: {
       type: String,
       default: '',
+      trim: true,
     },
-    tagline: {
+    logoUrl: {
       type: String,
-      default: 'Specialized Dental & Maxillofacial Care',
+      default: '',
+    },
+    logo: {
+      type: String,
+      default: '',
+    },
+    letterheadUrl: {
+      type: String,
+      default: '',
+    },
+    gstin: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    workingHours: {
+      start: { type: String, default: '09:00' },
+      end: { type: String, default: '20:00' },
+      days: {
+        type: [String],
+        default: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      },
+    },
+
+    // 🔔 Notification & Automation Settings
+    smsReminders: {
+      type: Boolean,
+      default: true,
+    },
+    whatsappAlerts: {
+      type: Boolean,
+      default: true,
+    },
+    emailReceipts: {
+      type: Boolean,
+      default: true,
+    },
+    autoQueueCalling: {
+      type: Boolean,
+      default: false,
     },
 
     // 💳 Multi-Tenant SaaS Subscription & Entitlements
@@ -72,7 +115,7 @@ const ClinicSchema = new mongoose.Schema(
       },
       trialEndsAt: {
         type: Date,
-        default: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14-day free trial
+        default: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
       },
       currentPeriodEnd: {
         type: Date,
@@ -80,15 +123,14 @@ const ClinicSchema = new mongoose.Schema(
       },
       maxDoctors: {
         type: Number,
-        default: 5, // Plan-specific limit
+        default: 10,
       },
       maxStaff: {
         type: Number,
-        default: 10,
+        default: 20,
       },
     },
 
-    // Control flag for Super Admin (freeze/unfreeze clinic)
     isActive: {
       type: Boolean,
       default: true,
@@ -100,7 +142,16 @@ const ClinicSchema = new mongoose.Schema(
   }
 );
 
-// Compound index for super-admin analytics and active search
+// Keep logo and logoUrl in sync
+ClinicSchema.pre('save', function () {
+  if (this.logoUrl && !this.logo) {
+    this.logo = this.logoUrl;
+  } else if (this.logo && !this.logoUrl) {
+    this.logoUrl = this.logo;
+  }
+});
+
 ClinicSchema.index({ 'subscription.status': 1, isActive: 1 });
+ClinicSchema.index({ createdAt: -1 });
 
 export default mongoose.models.Clinic || mongoose.model('Clinic', ClinicSchema);

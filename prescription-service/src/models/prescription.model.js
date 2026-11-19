@@ -8,52 +8,45 @@ const MedicationItemSchema = new mongoose.Schema({
     },
     genericName: {
         type: String,
-        trim: true
+        trim: true,
+        default: ''
     },
     dosageForm: {
         type: String,
-        enum: ['Tablet', 'Capsule', 'Syrup', 'Mouthwash', 'Gel', 'Ointment', 'Injection', 'Drops', 'Other'],
-        default: 'Tablet'
+        default: 'Tablet' // 'Tablet', 'Capsule', 'Syrup', 'Gel', 'Ointment', 'Cream', 'Lotion', 'Serum', 'Drop', 'Injection', 'Other'
     },
     strength: {
-        type: String
+        type: String,
+        default: ''
     },
     dosage: {
         type: String,
-        required: [true, 'Dosage is required']
+        required: [true, 'Dosage is required'],
+        default: '1 application'
     },
     frequency: {
         type: String,
-        required: [true, 'Frequency is required'],
-        enum: ['OD', 'BD', 'TDS', 'QID', 'SOS', 'STAT', 'HS', 'Custom'],
-        default: 'BD'
-    },
-    frequencyDetails: {
-        type: String
+        default: 'OD'
     },
     timing: {
         type: String,
-        enum: ['Before Food', 'After Food', 'With Food', 'Empty Stomach', 'As Directed'],
         default: 'After Food'
     },
     duration: {
-        value: { type: Number, required: true },
-        unit: {
-            type: String,
-            enum: ['Days', 'Weeks', 'Months'],
-            default: 'Days'
-        }
+        value: { type: Number, default: 7 },
+        unit: { type: String, default: 'Days' }
     },
     quantity: {
-        type: Number
+        type: Number,
+        default: 1
     },
     route: {
         type: String,
-        enum: ['Oral', 'Topical', 'Sublingual', 'Intravenous', 'Intramuscular', 'Rinse/Gargle'],
-        default: 'Oral'
+        default: 'Topical' // 'Topical', 'Oral', etc.
     },
     instructions: {
-        type: String
+        type: String,
+        default: ''
     },
     isGenericSubstitutable: {
         type: Boolean,
@@ -62,6 +55,15 @@ const MedicationItemSchema = new mongoose.Schema({
 }, { _id: true });
 
 const PrescriptionSchema = new mongoose.Schema({
+    clinicId: {
+        type: String,
+        required: [true, 'Clinic ID is required'],
+        index: true
+    },
+    clinicName: {
+        type: String,
+        default: ''
+    },
     prescriptionNumber: {
         type: String,
         unique: true,
@@ -82,77 +84,101 @@ const PrescriptionSchema = new mongoose.Schema({
         type: String,
         default: null
     },
-    chiefComplaint: {
-        type: String
+    vitals: {
+        bloodPressure: { type: String, default: '' },
+        pulse: { type: String, default: '' },
+        weight: { type: String, default: '' }
     },
-    diagnosis: [{
-        type: String
-    }],
-    toothNumbers: [{
-        type: Number
-    }],
-    patientAllergiesSnapshot: [{
-        type: String
-    }],
     vitalsSnapshot: {
-        bloodPressure: { type: String },
-        pulseRate: { type: String },
-        weight: { type: String }
+        bloodPressure: { type: String, default: '' },
+        pulseRate: { type: String, default: '' },
+        weight: { type: String, default: '' }
+    },
+    diagnosis: {
+        type: mongoose.Schema.Types.Mixed,
+        default: ''
+    },
+    symptoms: {
+        type: [String],
+        default: []
     },
     medications: {
         type: [MedicationItemSchema],
-        validate: [arr => arr && arr.length > 0, 'Prescription must contain at least one medication']
+        default: []
     },
-    diagnosticTestsAdvised: [{
-        type: String
-    }],
+    dietaryAdvice: {
+        type: String,
+        default: ''
+    },
     generalAdvice: {
-        type: String
+        type: String,
+        default: ''
     },
     followUpDate: {
-        type: Date
+        type: Date,
+        default: null
     },
     followUpInstructions: {
-        type: String
+        type: String,
+        default: ''
     },
     status: {
         type: String,
         enum: ['draft', 'active', 'dispensed', 'cancelled', 'expired'],
-        default: 'active'
-    },
-    digitalSignature: {
-        doctorName: { type: String },
-        licenseNumber: { type: String },
-        signatureHash: { type: String },
-        signedAt: { type: Date }
-    },
-    pdfUrl: {
-        type: String
-    },
-    createdBy: {
-        type: String,
-        required: true
-    },
-    lastUpdatedBy: {
-        type: String
-    },
-    clinicId: {
-        type: String,
-        default: null,
+        default: 'active',
         index: true
     },
-    clinicName: {
+    patientAllergiesSnapshot: {
+        type: [String],
+        default: []
+    },
+    attachments: [{
+        fileUrl: { type: String, required: true },
+        fileName: { type: String, default: 'Prescription_Document' },
+        fileType: { type: String, default: 'image/jpeg' },
+        fileSize: { type: Number },
+        uploadedByName: { type: String },
+        uploadedAt: { type: Date, default: Date.now }
+    }],
+    createdBy: {
         type: String,
-        default: null
+        default: ''
     }
 }, {
     timestamps: true
 });
 
-PrescriptionSchema.index({ clinicId: 1, createdAt: -1 });
-PrescriptionSchema.index({ createdAt: -1 });
-PrescriptionSchema.index({ patientId: 1, createdAt: -1 });
-PrescriptionSchema.index({ doctorId: 1, createdAt: -1 });
-PrescriptionSchema.index({ status: 1, createdAt: -1 });
+PrescriptionSchema.pre('validate', async function () {
+    if (!this.prescriptionNumber) {
+        const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const count = await mongoose.model('Prescription').countDocuments({ clinicId: this.clinicId });
+        this.prescriptionNumber = `RX-${todayStr}-${String(count + 1).padStart(4, '0')}`;
+    }
+    if (this.vitals && !this.vitalsSnapshot) {
+        this.vitalsSnapshot = {
+            bloodPressure: this.vitals.bloodPressure || '',
+            pulseRate: this.vitals.pulse || '',
+            weight: this.vitals.weight || ''
+        };
+    } else if (this.vitalsSnapshot && !this.vitals) {
+        this.vitals = {
+            bloodPressure: this.vitalsSnapshot.bloodPressure || '',
+            pulse: this.vitalsSnapshot.pulseRate || '',
+            weight: this.vitalsSnapshot.weight || ''
+        };
+    }
+    if (this.dietaryAdvice && !this.generalAdvice) {
+        this.generalAdvice = this.dietaryAdvice;
+    } else if (this.generalAdvice && !this.dietaryAdvice) {
+        this.dietaryAdvice = this.generalAdvice;
+    }
+});
 
-export default mongoose.model('Prescription', PrescriptionSchema);
+// Indexes
+PrescriptionSchema.index({ clinicId: 1, createdAt: -1 });
+PrescriptionSchema.index({ clinicId: 1, prescriptionNumber: 1 });
+PrescriptionSchema.index({ clinicId: 1, patientId: 1, createdAt: -1 });
+PrescriptionSchema.index({ clinicId: 1, doctorId: 1, createdAt: -1 });
+
+const Prescription = mongoose.models.Prescription || mongoose.model('Prescription', PrescriptionSchema);
+export default Prescription;

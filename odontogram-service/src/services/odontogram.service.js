@@ -161,10 +161,14 @@ export const createOdontogram = async (data, userId) => {
 /**
  * Update full patient odontogram
  */
-export const updatePatientOdontogram = async (patientId, updateData, userId) => {
+export const updatePatientOdontogram = async (patientId, updateData, userId, tenantInfo = {}) => {
     const existing = await odontogramRepo.findByPatientId(patientId);
     if (!existing) {
         throw new AppError(`Odontogram not found for patient ${patientId}`, 404);
+    }
+
+    if (tenantInfo.role !== 'super_admin' && tenantInfo.clinicId && existing.clinicId && String(existing.clinicId) !== String(tenantInfo.clinicId)) {
+        throw new AppError("Forbidden: Cannot update odontogram from another clinic", 403);
     }
 
     const historyEntry = {
@@ -187,10 +191,14 @@ export const updatePatientOdontogram = async (patientId, updateData, userId) => 
 /**
  * Update a specific tooth's condition, surfaces, or details
  */
-export const updateTooth = async (patientId, toothNumber, toothUpdates, userId) => {
+export const updateTooth = async (patientId, toothNumber, toothUpdates, userId, tenantInfo = {}) => {
     const existing = await odontogramRepo.findByPatientId(patientId);
     if (!existing) {
         throw new AppError(`Odontogram not found for patient ${patientId}`, 404);
+    }
+
+    if (tenantInfo.role !== 'super_admin' && tenantInfo.clinicId && existing.clinicId && String(existing.clinicId) !== String(tenantInfo.clinicId)) {
+        throw new AppError("Forbidden: Cannot update odontogram from another clinic", 403);
     }
 
     const finalUpdates = { ...toothUpdates };
@@ -226,10 +234,14 @@ export const updateTooth = async (patientId, toothNumber, toothUpdates, userId) 
 /**
  * Add a procedure or treatment to a tooth
  */
-export const addProcedure = async (patientId, toothNumber, procedureData, userId) => {
+export const addProcedure = async (patientId, toothNumber, procedureData, userId, tenantInfo = {}) => {
     const existing = await odontogramRepo.findByPatientId(patientId);
     if (!existing) {
         throw new AppError(`Odontogram not found for patient ${patientId}`, 404);
+    }
+
+    if (tenantInfo.role !== 'super_admin' && tenantInfo.clinicId && existing.clinicId && String(existing.clinicId) !== String(tenantInfo.clinicId)) {
+        throw new AppError("Forbidden: Cannot add procedure to odontogram from another clinic", 403);
     }
 
     const historyEntry = {
@@ -250,10 +262,14 @@ export const addProcedure = async (patientId, toothNumber, procedureData, userId
 /**
  * Reset a tooth back to sound condition
  */
-export const resetTooth = async (patientId, toothNumber, userId) => {
+export const resetTooth = async (patientId, toothNumber, userId, tenantInfo = {}) => {
     const existing = await odontogramRepo.findByPatientId(patientId);
     if (!existing) {
         throw new AppError(`Odontogram not found for patient ${patientId}`, 404);
+    }
+
+    if (tenantInfo.role !== 'super_admin' && tenantInfo.clinicId && existing.clinicId && String(existing.clinicId) !== String(tenantInfo.clinicId)) {
+        throw new AppError("Forbidden: Cannot reset odontogram tooth from another clinic", 403);
     }
 
     const historyEntry = {
@@ -274,11 +290,16 @@ export const resetTooth = async (patientId, toothNumber, userId) => {
 /**
  * Compute dental summary statistics (DMFT Index & Health overview)
  */
-export const getSummaryStatistics = async (patientId) => {
+export const getSummaryStatistics = async (patientId, tenantInfo = {}) => {
     const odontogram = await odontogramRepo.findByPatientId(patientId);
     if (!odontogram) {
         throw new AppError(`Odontogram not found for patient ${patientId}`, 404);
     }
+
+    if (tenantInfo.role !== 'super_admin' && tenantInfo.clinicId && odontogram.clinicId && String(odontogram.clinicId) !== String(tenantInfo.clinicId)) {
+        throw new AppError("Forbidden: Cannot access odontogram from another clinic", 403);
+    }
+
 
     let decayedCount = 0;
     let missingCount = 0;

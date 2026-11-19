@@ -1,0 +1,82 @@
+import jwt from 'jsonwebtoken';
+import dotenv from 'dotenv';
+dotenv.config();
+
+export const authMiddleware = async (req, res, next) => {
+    try {
+        const authHeader = req.headers.authorization;
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            return res.status(401).json({
+                success: false,
+                message: 'Unauthorized: Bearer token is missing',
+                errors: [{ message: 'Bearer token missing' }]
+            });
+        }
+
+        const token = authHeader.split(' ')[1];
+        const secret = process.env.SECRET_KEY || process.env.JWT_SECRET || 'HOSPITAL_MAN';
+        const decoded = jwt.verify(token, secret);
+
+        const role = decoded?.role === 'clinic_admin' ? 'admin' : (decoded?.role || 'staff');
+
+        req.user = {
+            ...decoded,
+            userId: decoded?._id || decoded?.id || decoded?.userId,
+            clinicId: decoded?.clinicId || null,
+            role,
+            permissions: decoded?.permissions || []
+        };
+
+        req.userId = req.user.userId;
+        req.role = req.user.role;
+        req.clinicId = req.user.clinicId;
+        req.clinicName = decoded?.clinicName || null;
+        req.permissions = req.user.permissions;
+
+        next();
+    } catch (error) {
+        return res.status(401).json({
+            success: false,
+            message: 'Invalid or expired token',
+            errors: [{ message: error.message || 'Invalid or expired token' }]
+        });
+    }
+};
+
+export const requireLabPermission = (req, res, next) => {
+    if (!req.user) {
+        return res.status(401).json({
+            success: false,
+            message: 'Unauthorized',
+            errors: [{ message: 'Authentication required' }]
+        });
+    }
+    if (req.role === 'admin' || req.role === 'super_admin' || req.role === 'doctor') {
+        return next();
+    }
+    if (req.role === 'staff' && (
+        req.permissions?.includes('MANAGE_LAB') ||
+        req.permissions?.includes('VIEW_LAB_TRACKER') ||
+        req.permissions?.includes('MANAGE_LAB_TRACKER')
+    )) {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        message: 'Forbidden: MANAGE_LAB permission required',
+        errors: [{ message: 'Insufficient permissions for clinical supply / lab management' }]
+    });
+};
+
+export const requireAdmin = (req, res, next) => {
+    if (req.role === 'admin' || req.role === 'super_admin') {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Admin access required',
+        errors: [{ message: 'Only clinic admins can cancel or delete lab orders' }]
+    });
+};
+
+export default authMiddleware;

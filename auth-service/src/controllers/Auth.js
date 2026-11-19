@@ -1,28 +1,65 @@
 import bcrypt from 'bcryptjs';
-import { GetUserByEmail, RegisterNewUser } from "../repository/user.js";
+import crypto from 'crypto';
+import { GetUserByEmail, RegisterNewUser, GetUserById, GetUserByResetToken } from "../repository/user.js";
 import generateToken from "../utils/jwt.js";
 import AppError from "../utils/AppError.js";
 
+const normalizeRole = (role) => {
+    if (role === 'clinic_admin') return 'admin';
+    if (role === 'receptionist') return 'staff';
+    return role || 'patient';
+};
+
 export const RegisterUser = async (req, res, next) => {
     try {
-        const { name, email, password, role, clinicId, clinicName, phone } = req.body;
+        const { name, email, password, role, clinicId, clinicName, phone, permissions, status } = req.body;
 
         if (!email || !password) {
             return next(new AppError("Email and password are required", 400));
         }
 
-        const existingUser = await GetUserByEmail(email);
+        const effectiveRole = normalizeRole(role);
+        if (effectiveRole === 'super_admin') {
+            return next(new AppError("Super Admin accounts must use the protected setup endpoint", 403));
+        }
+
+        const cleanEmail = email.toLowerCase().trim();
+        const existingUser = await GetUserByEmail(cleanEmail);
         if (existingUser) {
             return next(new AppError("User already exists with this email", 409));
         }
 
-        const newUser = await RegisterNewUser({ name, email, password, role, clinicId, clinicName, phone });
+        const resolvedClinicId = req.clinicId || clinicId || null;
+
+        const newUser = await RegisterNewUser({
+            name: name ? name.trim() : '',
+            email: cleanEmail,
+            password,
+            role: effectiveRole,
+            clinicId: resolvedClinicId ? String(resolvedClinicId) : null,
+            clinicName: clinicName || '',
+            phone: phone ? String(phone).trim() : '',
+            permissions: Array.isArray(permissions) ? permissions : [],
+            status: status || 'Active'
+        });
+
         res.status(201).json({
             success: true,
             message: "User registered successfully",
-            data: newUser
+            data: {
+                _id: newUser._id,
+                userId: newUser._id,
+                name: newUser.name,
+                email: newUser.email,
+                phone: newUser.phone,
+                role: newUser.role,
+                status: newUser.status,
+                permissions: newUser.permissions,
+                clinicId: newUser.clinicId,
+                clinicName: newUser.clinicName,
+                createdAt: newUser.createdAt
+            }
         });
-
     } catch (err) {
         next(err);
     }
@@ -36,9 +73,14 @@ export const LoginUser = async (req, res, next) => {
             return next(new AppError("Please provide email and password", 400));
         }
 
-        const existingUser = await GetUserByEmail(email);
+        const cleanEmail = email.toLowerCase().trim();
+        const existingUser = await GetUserByEmail(cleanEmail);
         if (!existingUser) {
             return next(new AppError("Invalid email or password", 401));
+        }
+
+        if (existingUser.status === 'Suspended' || existingUser.isActive === false) {
+            return next(new AppError("This account is suspended. Please contact clinic admin.", 403));
         }
 
         const isPasswordValid = await bcrypt.compare(password, existingUser.password);
@@ -49,14 +91,32 @@ export const LoginUser = async (req, res, next) => {
         existingUser.lastLogin = new Date();
         await existingUser.save();
 
+        const role = normalizeRole(existingUser.role);
         const token = await generateToken({
-            _id: existingUser._id,
+            userId: existingUser._id.toString(),
+            _id: existingUser._id.toString(),
             email: existingUser.email,
-            role: existingUser.role,
+            role,
             clinicId: existingUser.clinicId || null,
             clinicName: existingUser.clinicName || null,
+            permissions: existingUser.permissions || [],
             name: existingUser.name
         });
+
+        // Optionally fetch clinic profile
+        let clinicProfile = null;
+        if (existingUser.clinicId) {
+            try {
+                const clinicServiceUrl = process.env.CLINIC_SERVICE_URL || 'http://127.0.0.1:5012/api/clinics';
+                const clinicRes = await fetch(`${clinicServiceUrl}/${existingUser.clinicId}/entitlements`);
+                if (clinicRes.ok) {
+                    const cJson = await clinicRes.json();
+                    clinicProfile = cJson.data || cJson.clinic || null;
+                }
+            } catch (err) {
+                // Non-blocking fallback
+            }
+        }
 
         res.status(200).json({
             success: true,
@@ -65,12 +125,17 @@ export const LoginUser = async (req, res, next) => {
                 token,
                 user: {
                     _id: existingUser._id,
+                    userId: existingUser._id,
                     name: existingUser.name,
                     email: existingUser.email,
-                    role: existingUser.role,
+                    phone: existingUser.phone,
+                    role,
+                    status: existingUser.status || 'Active',
+                    permissions: existingUser.permissions || [],
                     clinicId: existingUser.clinicId || null,
                     clinicName: existingUser.clinicName || null
-                }
+                },
+                clinic: clinicProfile || { _id: existingUser.clinicId, name: existingUser.clinicName }
             }
         });
     } catch (err) {
@@ -80,14 +145,15 @@ export const LoginUser = async (req, res, next) => {
 
 /**
  * 🏢 1. Sign up as Clinic Owner (Self-service SaaS Onboarding)
- * Creates the Clinic in clinic-service and creates the clinic_admin User in auth-service.
  */
 export const RegisterClinic = async (req, res, next) => {
     try {
-        const { clinicName, ownerName, email, password, phone, city, state, address } = req.body;
+        const { clinicName, name, ownerName, email, password, phone, city, state, address, tagline, website } = req.body;
+        const finalClinicName = clinicName || name;
+        const finalOwnerName = ownerName || name || "Clinic Admin";
 
-        if (!clinicName || !ownerName || !email || !password || !phone) {
-            return next(new AppError("Clinic name, owner name, email, phone, and password are required", 400));
+        if (!finalClinicName || !email || !password || !phone) {
+            return next(new AppError("Clinic name, email, phone, and password are required", 400));
         }
 
         const cleanEmail = email.toLowerCase().trim();
@@ -96,7 +162,7 @@ export const RegisterClinic = async (req, res, next) => {
             return next(new AppError("An account with this email already exists", 409));
         }
 
-        // Step 1: Add into clinic first (creates Clinic document and generates clinicId)
+        // Step 1: Add into clinic-service first
         const clinicServiceUrl = process.env.CLINIC_SERVICE_URL || 'http://127.0.0.1:5012/api/clinics';
         let clinicRecord = null;
         try {
@@ -104,13 +170,16 @@ export const RegisterClinic = async (req, res, next) => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    clinicName: clinicName.trim(),
-                    ownerName: ownerName.trim(),
+                    clinicName: finalClinicName.trim(),
+                    name: finalClinicName.trim(),
+                    ownerName: finalOwnerName.trim(),
                     ownerEmail: cleanEmail,
                     phone: String(phone).trim(),
                     city: city || '',
                     state: state || '',
-                    address: address || ''
+                    address: typeof address === 'string' ? address : (address?.street || ''),
+                    tagline: tagline || 'Specialized Dermatology & Cosmetology Care',
+                    website: website || ''
                 })
             });
 
@@ -122,44 +191,55 @@ export const RegisterClinic = async (req, res, next) => {
             }
         } catch (fetchErr) {
             console.error("[auth-service] clinic-service call failed:", fetchErr.message);
-            return next(new AppError("Could not reach clinic-service to create clinic record: " + fetchErr.message, 502));
+            return next(new AppError("Could not reach clinic-service: " + fetchErr.message, 502));
         }
 
         const clinicId = clinicRecord._id;
 
-        // Step 2: Register user account in auth-service with the newly created clinicId
+        // Step 2: Register user account as admin
         const user = await RegisterNewUser({
-            name: ownerName.trim(),
+            name: finalOwnerName.trim(),
             email: cleanEmail,
             password,
             phone: String(phone).trim(),
-            role: 'clinic_admin',
+            role: 'admin',
             clinicId: String(clinicId),
-            clinicName: clinicName.trim()
+            clinicName: finalClinicName.trim(),
+            status: 'Active',
+            permissions: [
+                'CREATE_PATIENT', 'EDIT_PATIENT', 'DELETE_PATIENT',
+                'MANAGE_APPOINTMENT', 'MANAGE_FOLLOW_UP',
+                'MANAGE_QUEUE', 'VIEW_PRESCRIPTIONS', 'CREATE_PRESCRIPTIONS',
+                'MANAGE_BILLING', 'MANAGE_ENQUIRIES', 'MANAGE_LAB',
+                'MANAGE_STAFF', 'MANAGE_SETTINGS'
+            ]
         });
 
-        // Auto-login and issue JWT
         const token = await generateToken({
-            _id: user._id,
+            userId: user._id.toString(),
+            _id: user._id.toString(),
             email: user.email,
-            role: user.role,
-            clinicId: user.clinicId || null,
-            clinicName: user.clinicName || null,
+            role: 'admin',
+            clinicId: String(clinicId),
+            clinicName: finalClinicName.trim(),
+            permissions: user.permissions,
             name: user.name
         });
 
         res.status(201).json({
             success: true,
-            message: "Clinic and Admin account registered successfully",
+            message: "Clinic tenant and admin account created successfully",
             data: {
                 token,
                 user: {
                     _id: user._id,
+                    userId: user._id,
                     name: user.name,
                     email: user.email,
-                    role: user.role,
+                    role: 'admin',
                     clinicId: user.clinicId,
-                    clinicName: user.clinicName
+                    clinicName: user.clinicName,
+                    permissions: user.permissions
                 },
                 clinic: clinicRecord
             }
@@ -169,10 +249,6 @@ export const RegisterClinic = async (req, res, next) => {
     }
 };
 
-/**
- * 👑 2. Create Super Admin Account (Platform Master Owner)
- * Protected by a master secret key (SUPER_ADMIN_SECRET) so nobody can arbitrarily register as platform owner.
- */
 export const CreateSuperAdmin = async (req, res, next) => {
     try {
         const { name, email, password, superAdminSecret } = req.body;
@@ -181,8 +257,7 @@ export const CreateSuperAdmin = async (req, res, next) => {
             return next(new AppError("Name, email, and password are required", 400));
         }
 
-        // Security key verification
-        const validSecret = process.env.SUPER_ADMIN_SECRET || 'SUPER_SECRET_PLATFORM_KEY_2026';
+        const validSecret = process.env.SUPER_ADMIN_SECRET || 'SUPER_ADMIN_MASTER_KEY_2026';
         if (superAdminSecret !== validSecret) {
             return next(new AppError("Forbidden: Invalid Super Admin secret key", 403));
         }
@@ -198,16 +273,19 @@ export const CreateSuperAdmin = async (req, res, next) => {
             email: cleanEmail,
             password,
             role: 'super_admin',
-            clinicId: null, // Super Admin has NO clinicId (accesses all clinics)
-            clinicName: 'SaaS Platform Master'
+            clinicId: null,
+            clinicName: 'SaaS Platform Master',
+            status: 'Active'
         });
 
         const token = await generateToken({
-            _id: superAdminUser._id,
+            userId: superAdminUser._id.toString(),
+            _id: superAdminUser._id.toString(),
             email: superAdminUser.email,
             role: 'super_admin',
             clinicId: null,
-            name: superAdminUser.name
+            name: superAdminUser.name,
+            permissions: ['*']
         });
 
         res.status(201).json({
@@ -217,9 +295,166 @@ export const CreateSuperAdmin = async (req, res, next) => {
                 token,
                 user: {
                     _id: superAdminUser._id,
+                    userId: superAdminUser._id,
                     name: superAdminUser.name,
                     email: superAdminUser.email,
                     role: superAdminUser.role
+                }
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const ForgotPassword = async (req, res, next) => {
+    try {
+        const { email } = req.body;
+        if (!email) {
+            return next(new AppError("Please provide an email address", 400));
+        }
+
+        const cleanEmail = email.toLowerCase().trim();
+        const user = await GetUserByEmail(cleanEmail);
+        if (!user) {
+            return res.status(200).json({
+                success: true,
+                message: "If an account with that email exists, password reset instructions have been sent."
+            });
+        }
+
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        const hashedToken = crypto.createHash('sha256').update(resetToken).digest('hex');
+
+        user.resetPasswordToken = hashedToken;
+        user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000);
+        await user.save({ validateBeforeSave: false });
+
+        res.status(200).json({
+            success: true,
+            message: "Password reset token generated successfully",
+            data: {
+                resetToken,
+                expiresIn: "60 minutes"
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const ResetPassword = async (req, res, next) => {
+    try {
+        const { token, newPassword } = req.body;
+        if (!token || !newPassword) {
+            return next(new AppError("Reset token and newPassword are required", 400));
+        }
+
+        if (newPassword.length < 6) {
+            return next(new AppError("Password must be at least 6 characters long", 400));
+        }
+
+        const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+        const user = await GetUserByResetToken(hashedToken);
+
+        if (!user) {
+            return next(new AppError("Password reset token is invalid or has expired", 400));
+        }
+
+        user.password = newPassword;
+        user.resetPasswordToken = null;
+        user.resetPasswordExpires = null;
+        await user.save();
+
+        res.status(200).json({
+            success: true,
+            message: "Password has been reset successfully. You can now login with your new password."
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const ChangePassword = async (req, res, next) => {
+    try {
+        const userId = req.user?.userId || req.user?._id || req.user?.id;
+        const { currentPassword, newPassword } = req.body;
+
+        if (!currentPassword || !newPassword) {
+            return next(new AppError("Current password and new password are required", 400));
+        }
+
+        if (newPassword.length < 6) {
+            return next(new AppError("New password must be at least 6 characters long", 400));
+        }
+
+        const user = await GetUserById(userId);
+        if (!user) {
+            return next(new AppError("User not found", 404));
+        }
+
+        const isMatch = await bcrypt.compare(currentPassword, user.password);
+        if (!isMatch) {
+            return next(new AppError("Current password is incorrect", 401));
+        }
+
+        user.password = newPassword;
+        await user.save();
+
+        res.status(200).json({
+            success: true,
+            message: "Password changed successfully"
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const GetCurrentUser = async (req, res, next) => {
+    try {
+        const userId = req.user?.userId || req.user?._id || req.user?.id;
+        const user = await GetUserById(userId);
+        if (!user) {
+            return next(new AppError("User not found", 404));
+        }
+
+        let clinicMeta = null;
+        if (user.clinicId) {
+            try {
+                const clinicServiceUrl = process.env.CLINIC_SERVICE_URL || 'http://127.0.0.1:5012/api/clinics';
+                const clinicRes = await fetch(`${clinicServiceUrl}/${user.clinicId}/entitlements`);
+                if (clinicRes.ok) {
+                    const cJson = await clinicRes.json();
+                    clinicMeta = cJson.data || cJson.clinic || null;
+                }
+            } catch (err) {
+                // Non-blocking fallback
+            }
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Session user retrieved successfully",
+            data: {
+                user: {
+                    _id: user._id,
+                    userId: user._id,
+                    name: user.name,
+                    email: user.email,
+                    phone: user.phone,
+                    role: normalizeRole(user.role),
+                    status: user.status || 'Active',
+                    permissions: user.permissions || [],
+                    clinicId: user.clinicId,
+                    clinicName: user.clinicName,
+                    lastLogin: user.lastLogin,
+                    createdAt: user.createdAt
+                },
+                role: normalizeRole(user.role),
+                permissions: user.permissions || [],
+                clinic: clinicMeta || {
+                    _id: user.clinicId,
+                    name: user.clinicName
                 }
             }
         });

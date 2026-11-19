@@ -31,12 +31,44 @@ export const getAllClinicsPaginated = async ({ query, limit = 20, skip = 0 }) =>
 };
 
 export const getPlatformStats = async () => {
-  const [total, active, trial, pro] = await Promise.all([
-    Clinic.countDocuments(),
-    Clinic.countDocuments({ isActive: true }),
-    Clinic.countDocuments({ 'subscription.plan': 'TRIAL' }),
-    Clinic.countDocuments({ 'subscription.plan': 'PRO' }),
+  const [summary] = await Clinic.aggregate([
+    {
+      $group: {
+        _id: null,
+        total: { $sum: 1 },
+        active: { $sum: { $cond: ['$isActive', 1, 0] } },
+        trial: { $sum: { $cond: [{ $eq: ['$subscription.plan', 'TRIAL'] }, 1, 0] } },
+        pro: { $sum: { $cond: [{ $eq: ['$subscription.plan', 'PRO'] }, 1, 0] } },
+        activeSubscriptions: { $sum: { $cond: [{ $eq: ['$subscription.status', 'ACTIVE'] }, 1, 0] } },
+        pastDue: { $sum: { $cond: [{ $eq: ['$subscription.status', 'PAST_DUE'] }, 1, 0] } },
+        cancelled: { $sum: { $cond: [{ $eq: ['$subscription.status', 'CANCELLED'] }, 1, 0] } },
+        expired: { $sum: { $cond: [{ $eq: ['$subscription.status', 'EXPIRED'] }, 1, 0] } },
+      },
+    },
   ]);
 
-  return { total, active, trial, pro };
+  if (!summary) {
+    return { total: 0, active: 0, trial: 0, pro: 0, activeSubscriptions: 0, pastDue: 0, cancelled: 0, expired: 0 };
+  }
+  const { _id, ...stats } = summary;
+  return stats;
+};
+
+export const expireSubscriptions = async (now = new Date()) => {
+  return Clinic.updateMany(
+    {
+      'subscription.status': 'ACTIVE',
+      $or: [
+        {
+          'subscription.plan': 'TRIAL',
+          'subscription.trialEndsAt': { $lte: now },
+        },
+        {
+          'subscription.plan': { $ne: 'TRIAL' },
+          'subscription.currentPeriodEnd': { $lte: now },
+        },
+      ],
+    },
+    { $set: { 'subscription.status': 'EXPIRED' } }
+  );
 };

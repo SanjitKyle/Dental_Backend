@@ -1,7 +1,24 @@
 import QueueToken from '../models/QueueToken.model.js';
 
+export const getNextTokenNumber = async (date, doctorId, clinicId) => {
+  const query = { $or: [{ date }, { queueDate: date }], doctorId };
+  if (clinicId) query.clinicId = String(clinicId);
+  
+  const highest = await QueueToken.findOne(query).sort({ tokenNumber: -1 }).lean();
+  let maxNum = 0;
+  if (highest && highest.tokenNumber !== undefined) {
+    if (typeof highest.tokenNumber === 'number') {
+      maxNum = highest.tokenNumber;
+    } else {
+      const match = String(highest.tokenNumber).match(/\d+/);
+      if (match) maxNum = parseInt(match[0], 10);
+    }
+  }
+  return maxNum + 1;
+};
+
 export const countTokensForDateAndDoctor = async (queueDate, doctorId, clinicId) => {
-  const query = { queueDate, doctorId };
+  const query = { $or: [{ date: queueDate }, { queueDate }], doctorId };
   if (clinicId) query.clinicId = String(clinicId);
   return await QueueToken.countDocuments(query);
 };
@@ -24,7 +41,7 @@ export const updateTokenStatus = async (tokenId, updateFields) => {
 };
 
 export const getLiveQueue = async ({ queueDate, doctorId, statusList, clinicId }) => {
-  const query = { queueDate };
+  const query = { $or: [{ date: queueDate }, { queueDate }] };
   if (doctorId) query.doctorId = doctorId;
   if (clinicId) query.clinicId = String(clinicId);
   if (statusList && statusList.length > 0) {
@@ -32,7 +49,7 @@ export const getLiveQueue = async ({ queueDate, doctorId, statusList, clinicId }
   }
 
   return await QueueToken.find(query)
-    .sort({ priorityRank: 1, tokenNumber: 1 })
+    .sort({ tokenNumber: 1 })
     .lean();
 };
 

@@ -79,8 +79,9 @@ export const updatePatientOdontogram = async (req, res, next) => {
     try {
         const { patientId } = req.params;
         const userId = req.userId;
+        const tenantInfo = { clinicId: req.clinicId, role: req.role };
 
-        const updated = await odontogramService.updatePatientOdontogram(patientId, req.body, userId);
+        const updated = await odontogramService.updatePatientOdontogram(patientId, req.body, userId, tenantInfo);
         res.status(200).json({
             success: true,
             message: 'Odontogram updated successfully',
@@ -95,8 +96,9 @@ export const updateTooth = async (req, res, next) => {
     try {
         const { patientId, toothNumber } = req.params;
         const userId = req.userId;
+        const tenantInfo = { clinicId: req.clinicId, role: req.role };
 
-        const updated = await odontogramService.updateTooth(patientId, toothNumber, req.body, userId);
+        const updated = await odontogramService.updateTooth(patientId, toothNumber, req.body, userId, tenantInfo);
         res.status(200).json({
             success: true,
             message: `Tooth ${toothNumber} updated successfully`,
@@ -118,7 +120,8 @@ export const addProcedure = async (req, res, next) => {
         }
 
         const userId = req.userId;
-        const updated = await odontogramService.addProcedure(patientId, toothNum, procedureData, userId);
+        const tenantInfo = { clinicId: req.clinicId, role: req.role };
+        const updated = await odontogramService.addProcedure(patientId, toothNum, procedureData, userId, tenantInfo);
 
         res.status(200).json({
             success: true,
@@ -134,8 +137,9 @@ export const resetTooth = async (req, res, next) => {
     try {
         const { patientId, toothNumber } = req.params;
         const userId = req.userId;
+        const tenantInfo = { clinicId: req.clinicId, role: req.role };
 
-        const updated = await odontogramService.resetTooth(patientId, toothNumber, userId);
+        const updated = await odontogramService.resetTooth(patientId, toothNumber, userId, tenantInfo);
         res.status(200).json({
             success: true,
             message: `Tooth ${toothNumber} reset to sound condition`,
@@ -149,7 +153,8 @@ export const resetTooth = async (req, res, next) => {
 export const getSummary = async (req, res, next) => {
     try {
         const { patientId } = req.params;
-        const summary = await odontogramService.getSummaryStatistics(patientId);
+        const tenantInfo = { clinicId: req.clinicId, role: req.role };
+        const summary = await odontogramService.getSummaryStatistics(patientId, tenantInfo);
 
         res.status(200).json({
             success: true,

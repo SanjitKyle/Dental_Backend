@@ -1,7 +1,16 @@
 import { Router } from "express";
-import { RegisterUser, LoginUser, RegisterClinic, CreateSuperAdmin } from "../controllers/Auth.js";
+import { 
+    RegisterUser, 
+    LoginUser, 
+    RegisterClinic, 
+    CreateSuperAdmin,
+    ForgotPassword,
+    ResetPassword,
+    ChangePassword,
+    GetCurrentUser
+} from "../controllers/Auth.js";
+import { Authorization } from "../middleware/Authorization.js";
 const AuthRouter = Router();
-
 
 /**
  * @swagger
@@ -54,17 +63,99 @@ AuthRouter.post('/register-clinic', RegisterClinic);
  *               name: { type: string, example: "Sanjit (Platform Admin)" }
  *               email: { type: string, format: email, example: "admin@kyleinfotech.co.in" }
  *               password: { type: string, example: "AdminMaster2026!" }
- *               superAdminSecret: { type: string, example: "SUPER_SECRET_PLATFORM_KEY_2026" }
+ *               superAdminSecret: { type: string, description: "Must match the configured SUPER_ADMIN_SECRET" }
  *     responses:
  *       201:
  *         description: Super Admin account initialized
  *       403:
  *         description: Invalid master secret key
+ *       503:
+ *         description: Super Admin setup secret is not configured
  */
 AuthRouter.post('/create-super-admin', CreateSuperAdmin);
 
 AuthRouter.post('/register', RegisterUser);
 AuthRouter.post('/login', LoginUser);
 
-export default AuthRouter;
+/**
+ * @swagger
+ * /api/auth/forgot-password:
+ *   post:
+ *     summary: Request password reset link / token
+ *     tags: [Authentication]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email: { type: string, example: "doctor@clinic.com" }
+ *     responses:
+ *       200:
+ *         description: Reset instructions sent
+ */
+AuthRouter.post('/forgot-password', ForgotPassword);
 
+/**
+ * @swagger
+ * /api/auth/reset-password:
+ *   post:
+ *     summary: Reset password using token
+ *     tags: [Authentication]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token, newPassword]
+ *             properties:
+ *               token: { type: string }
+ *               newPassword: { type: string, example: "NewPassword123" }
+ *     responses:
+ *       200:
+ *         description: Password reset successfully
+ */
+AuthRouter.post('/reset-password', ResetPassword);
+
+/**
+ * @swagger
+ * /api/auth/change-password:
+ *   post:
+ *     summary: Change current password (Authenticated)
+ *     tags: [Authentication]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [currentPassword, newPassword]
+ *             properties:
+ *               currentPassword: { type: string }
+ *               newPassword: { type: string }
+ *     responses:
+ *       200:
+ *         description: Password updated successfully
+ */
+AuthRouter.post('/change-password', Authorization, ChangePassword);
+
+/**
+ * @swagger
+ * /api/auth/me:
+ *   get:
+ *     summary: Get profile of authenticated user
+ *     tags: [Authentication]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: User profile data
+ */
+AuthRouter.get('/me', Authorization, GetCurrentUser);
+
+export default AuthRouter;

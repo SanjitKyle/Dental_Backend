@@ -18,8 +18,11 @@ const generatePrescriptionNumber = async () => {
 };
 
 export const createPrescription = async (data, userId) => {
-    if (!data.medications || data.medications.length === 0) {
-        throw new AppError('Prescription must contain at least one medication', 400);
+    const hasMedications = Array.isArray(data.medications) && data.medications.length > 0;
+    const hasAttachments = (Array.isArray(data.attachments) && data.attachments.length > 0) || data.pdfUrl || data.isScannedUpload;
+
+    if (!hasMedications && !hasAttachments) {
+        throw new AppError('Prescription must contain either medications or an uploaded prescription document/attachment', 400);
     }
 
     const prescriptionNumber = await generatePrescriptionNumber();
@@ -27,6 +30,9 @@ export const createPrescription = async (data, userId) => {
 
     const payload = {
         ...data,
+        medications: data.medications || [],
+        attachments: data.attachments || [],
+        isScannedUpload: Boolean(data.isScannedUpload || (data.attachments && data.attachments.length > 0)),
         prescriptionNumber,
         clinicId: data.clinicId || null,
         clinicName: data.clinicName || null,
@@ -169,4 +175,39 @@ export const deletePrescription = async (id) => {
         throw new AppError('Prescription not found', 404);
     }
     return await prescriptionRepo.deleteById(id);
+};
+
+export const addAttachmentToPrescription = async (id, attachmentData, userId, userRole = null, clinicId = null) => {
+    const existing = await prescriptionRepo.findById(id);
+    if (!existing) {
+        throw new AppError('Prescription not found', 404);
+    }
+
+    if (userRole !== 'super_admin' && clinicId && existing.clinicId && String(existing.clinicId) !== String(clinicId)) {
+        throw new AppError('Forbidden: Cannot attach files to a prescription from another clinic', 403);
+    }
+
+    if (!attachmentData.fileUrl) {
+        throw new AppError('fileUrl is required for prescription attachment', 400);
+    }
+
+    const newAttachment = {
+        fileUrl: attachmentData.fileUrl,
+        fileName: attachmentData.fileName || 'Uploaded_Prescription',
+        fileType: attachmentData.fileType || 'image/jpeg',
+        fileSize: attachmentData.fileSize || 0,
+        uploadedBy: userId,
+        uploadedByName: attachmentData.uploadedByName || 'Clinic Staff',
+        uploadedAt: new Date()
+    };
+
+    const updatePayload = {
+        $push: { attachments: newAttachment },
+        $set: { 
+            isScannedUpload: true,
+            lastUpdatedBy: userId 
+        }
+    };
+
+    return await prescriptionRepo.updateById(id, updatePayload);
 };
