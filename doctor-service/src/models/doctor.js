@@ -45,8 +45,8 @@ const doctorSchema = new mongoose.Schema({
         default: ''
     },
     working_days: {
-        type: [String],
-        default: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+        type: mongoose.Schema.Types.Mixed,
+        default: 'Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday'
     },
     shift_start_time: {
         type: String,
