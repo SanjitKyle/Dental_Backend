@@ -11,7 +11,16 @@ const options = {
         },
         servers: [
             {
+                url: 'http://localhost:5001',
+                description: 'Direct Auth Service (Local Port 5001)',
+            },
+            {
                 url: 'http://localhost:5000',
+                description: 'Local API Gateway (Port 5000)',
+            },
+            {
+                url: 'https://dentalbackend.kyleinfotech.co.in',
+                description: 'Production API Gateway',
             },
         ],
     },

@@ -92,7 +92,6 @@ export const getDashboardStats = async (req, res, next) => {
   }
 };
 
-
 // Super-Admin controllers
 export const listClinics = async (req, res, next) => {
   try {
