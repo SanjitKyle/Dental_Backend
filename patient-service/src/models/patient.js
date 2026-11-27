@@ -129,12 +129,33 @@ const patientSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
-// Auto-generate patientNumber PT-YYYY-XXXX
+// Auto-generate globally unique patientNumber PT-YYYY-XXXXX
 patientSchema.pre("save", async function () {
     if (!this.patientNumber) {
         const year = new Date().getFullYear();
-        const count = await mongoose.model('Patient').countDocuments({ clinicId: this.clinicId });
-        this.patientNumber = `PT-${year}-${String(count + 1).padStart(5, '0')}`;
+        const PatientModel = mongoose.models.Patient || mongoose.model('Patient');
+
+        const latestPatient = await PatientModel.findOne(
+            { patientNumber: new RegExp(`^PT-${year}-`) },
+            { patientNumber: 1 }
+        ).sort({ patientNumber: -1 }).collation({ locale: 'en_US', numericOrdering: true }).lean();
+
+        let nextSeq = 1;
+        if (latestPatient && latestPatient.patientNumber) {
+            const parts = latestPatient.patientNumber.split('-');
+            const lastNum = parseInt(parts[parts.length - 1], 10);
+            if (!isNaN(lastNum)) {
+                nextSeq = lastNum + 1;
+            }
+        }
+
+        let candidate = `PT-${year}-${String(nextSeq).padStart(5, '0')}`;
+        while (await PatientModel.exists({ patientNumber: candidate })) {
+            nextSeq++;
+            candidate = `PT-${year}-${String(nextSeq).padStart(5, '0')}`;
+        }
+
+        this.patientNumber = candidate;
     }
     if (this.emergency_contact_phone && !this.emergencty_contact_phone) {
         this.emergencty_contact_phone = this.emergency_contact_phone;

@@ -34,8 +34,21 @@ export const createPatient = async (patientData) => {
         clinicId: patientData.clinicId ? String(patientData.clinicId) : null,
         clinicName: patientData.clinicName || null
     };
-    const patient = new Patient(finalPatientData);
-    return await patient.save();
+
+    let retries = 3;
+    while (retries > 0) {
+        try {
+            const patient = new Patient(finalPatientData);
+            return await patient.save();
+        } catch (err) {
+            if (err.code === 11000 && err.keyPattern?.patientNumber && retries > 1) {
+                retries--;
+                delete finalPatientData.patientNumber;
+                continue;
+            }
+            throw err;
+        }
+    }
 };
 
 export const getPatientById = async (id, clinicId = null, role = null) => {

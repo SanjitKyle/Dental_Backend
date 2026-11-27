@@ -150,8 +150,29 @@ const PrescriptionSchema = new mongoose.Schema({
 PrescriptionSchema.pre('validate', async function () {
     if (!this.prescriptionNumber) {
         const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        const count = await mongoose.model('Prescription').countDocuments({ clinicId: this.clinicId });
-        this.prescriptionNumber = `RX-${todayStr}-${String(count + 1).padStart(4, '0')}`;
+        const PrescriptionModel = mongoose.models.Prescription || mongoose.model('Prescription');
+
+        const latest = await PrescriptionModel.findOne(
+            { prescriptionNumber: new RegExp(`^RX-${todayStr}-`) },
+            { prescriptionNumber: 1 }
+        ).sort({ prescriptionNumber: -1 }).collation({ locale: 'en_US', numericOrdering: true }).lean();
+
+        let nextSeq = 1;
+        if (latest && latest.prescriptionNumber) {
+            const parts = latest.prescriptionNumber.split('-');
+            const lastNum = parseInt(parts[parts.length - 1], 10);
+            if (!isNaN(lastNum)) {
+                nextSeq = lastNum + 1;
+            }
+        }
+
+        let candidate = `RX-${todayStr}-${String(nextSeq).padStart(4, '0')}`;
+        while (await PrescriptionModel.exists({ prescriptionNumber: candidate })) {
+            nextSeq++;
+            candidate = `RX-${todayStr}-${String(nextSeq).padStart(4, '0')}`;
+        }
+
+        this.prescriptionNumber = candidate;
     }
     if (this.vitals && !this.vitalsSnapshot) {
         this.vitalsSnapshot = {

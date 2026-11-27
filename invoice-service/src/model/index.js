@@ -89,12 +89,33 @@ const invoiceSchema = new mongoose.Schema({
   },
 }, { timestamps: true });
 
-// Auto-generate invoice number INV-YYYY-XXXX
+// Auto-generate globally unique invoice number INV-YYYY-XXXX
 invoiceSchema.pre('validate', async function () {
   if (!this.invoiceNumber) {
     const year = new Date().getFullYear();
-    const count = await mongoose.model('Invoice').countDocuments({ clinicId: this.clinicId });
-    this.invoiceNumber = `INV-${year}-${String(count + 1).padStart(4, '0')}`;
+    const InvoiceModel = mongoose.models.Invoice || mongoose.model('Invoice');
+
+    const latest = await InvoiceModel.findOne(
+      { invoiceNumber: new RegExp(`^INV-${year}-`) },
+      { invoiceNumber: 1 }
+    ).sort({ invoiceNumber: -1 }).collation({ locale: 'en_US', numericOrdering: true }).lean();
+
+    let nextSeq = 1;
+    if (latest && latest.invoiceNumber) {
+      const parts = latest.invoiceNumber.split('-');
+      const lastNum = parseInt(parts[parts.length - 1], 10);
+      if (!isNaN(lastNum)) {
+        nextSeq = lastNum + 1;
+      }
+    }
+
+    let candidate = `INV-${year}-${String(nextSeq).padStart(4, '0')}`;
+    while (await InvoiceModel.exists({ invoiceNumber: candidate })) {
+      nextSeq++;
+      candidate = `INV-${year}-${String(nextSeq).padStart(4, '0')}`;
+    }
+
+    this.invoiceNumber = candidate;
   }
 });
 
