@@ -10,7 +10,7 @@ export const createEnquiry = async (data, userId = null, clinicId = null, clinic
         throw new AppError('Phone number is required', 400);
     }
 
-    const effectiveClinicId = clinicId || data.clinicId || null;
+    const effectiveClinicId = clinicId || data.clinicId || data.clinic_id || null;
 
     const payload = {
         name: data.name.trim(),
@@ -115,8 +115,13 @@ export const getEnquiryById = async (id, clinicId = null, role = null) => {
     return enquiry;
 };
 
-export const updateEnquiry = async (id, updateData, userId, clinicId = null, role = null) => {
-    await getEnquiryById(id, clinicId, role);
+export const updateEnquiry = async (id, updateData, userId, clinicId = null, role = null, token = null) => {
+    const existing = await getEnquiryById(id, clinicId, role);
+
+    const isConverting = updateData.status && updateData.status.toUpperCase() === 'CONVERTED';
+    if (isConverting && existing.status !== 'CONVERTED') {
+        return await convertEnquiry(id, updateData, userId, token, clinicId, role);
+    }
 
     const payload = {
         ...updateData,
@@ -126,8 +131,13 @@ export const updateEnquiry = async (id, updateData, userId, clinicId = null, rol
     return await enquiryRepo.updateById(id, payload);
 };
 
-export const updateStatus = async (enquiryId, status, userId, clinicId = null, role = null) => {
-    await getEnquiryById(enquiryId, clinicId, role);
+export const updateStatus = async (enquiryId, status, userId, clinicId = null, role = null, token = null) => {
+    const existing = await getEnquiryById(enquiryId, clinicId, role);
+
+    const isConverting = status && status.toUpperCase() === 'CONVERTED';
+    if (isConverting && existing.status !== 'CONVERTED') {
+        return await convertEnquiry(enquiryId, {}, userId, token, clinicId, role);
+    }
 
     const updated = await enquiryRepo.updateStatus(enquiryId, status, userId);
     if (!updated) {
@@ -143,24 +153,40 @@ export const convertEnquiry = async (id, conversionData = {}, userId, token, cli
     let finalPatientId = conversionData.convertedPatientId || existing.convertedPatientId;
     let finalAppointmentId = conversionData.convertedAppointmentId || existing.convertedAppointmentId;
 
-    // Atomically create patient profile if not already assigned
+    // Atomically find or create patient profile if not already assigned
     if (!finalPatientId) {
         try {
             const patientServiceUrl = process.env.PATIENT_SERVICE_URL || 'http://127.0.0.1:5002/api/patients';
             const headers = token ? { authorization: `Bearer ${token}` } : {};
 
-            const response = await axios.post(patientServiceUrl, {
-                full_name: existing.name,
-                phone: existing.phone,
-                email: existing.email || undefined,
-                address: existing.address || '',
-                note: `Converted from lead (${existing.source}): ${existing.interestedService || ''} - ${existing.notes || ''}`,
-                clinicId: effectiveClinicId ? String(effectiveClinicId) : undefined,
-                clinicName: existing.clinicName || ''
-            }, { headers, timeout: 5000 });
+            // 1. Check if patient already exists with this phone number
+            try {
+                const searchRes = await axios.get(`${patientServiceUrl}?search=${encodeURIComponent(existing.phone)}`, { headers, timeout: 4000 });
+                const found = searchRes.data?.data?.patients || searchRes.data?.data || [];
+                const matchingPatient = Array.isArray(found) ? found.find(p => p.phone === existing.phone) : null;
+                if (matchingPatient) {
+                    finalPatientId = matchingPatient._id || matchingPatient.id;
+                }
+            } catch (searchErr) {
+                // Non-blocking fallback
+            }
 
-            if (response.data?.data?._id || response.data?.data?.id) {
-                finalPatientId = response.data.data._id || response.data.data.id;
+            // 2. If no existing patient, create new patient profile
+            if (!finalPatientId) {
+                const response = await axios.post(patientServiceUrl, {
+                    full_name: existing.name,
+                    phone: existing.phone,
+                    email: existing.email || undefined,
+                    address: existing.address || '',
+                    gender: existing.gender || 'Male',
+                    note: `Converted from lead (${existing.source}): ${existing.interestedService || ''} - ${existing.notes || ''}`,
+                    clinicId: effectiveClinicId ? String(effectiveClinicId) : undefined,
+                    clinicName: existing.clinicName || ''
+                }, { headers, timeout: 5000 });
+
+                if (response.data?.data?._id || response.data?.data?.id) {
+                    finalPatientId = response.data.data._id || response.data.data.id;
+                }
             }
         } catch (err) {
             console.warn('[enquiry-service] Auto patient creation error:', err.message);

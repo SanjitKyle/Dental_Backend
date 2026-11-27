@@ -1,10 +1,23 @@
 import * as enquiryService from '../services/enquiry.service.js';
+import jwt from 'jsonwebtoken';
 
 export const createEnquiry = async (req, res, next) => {
     try {
-        const userId = req.userId || null;
-        const clinicId = req.clinicId || req.body.clinicId || null;
-        const clinicName = req.clinicName || req.body.clinicName || '';
+        let userId = req.userId || null;
+        let clinicId = req.clinicId || req.body.clinicId || req.body.clinic_id || req.headers['x-clinic-id'] || req.query.clinicId || null;
+        let clinicName = req.clinicName || req.body.clinicName || '';
+
+        // If clinicId is not yet resolved but authorization token is passed, decode it
+        if (!clinicId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+            try {
+                const token = req.headers.authorization.split(' ')[1];
+                const secret = process.env.SECRET_KEY || process.env.JWT_SECRET || 'HOSPITAL_MAN';
+                const decoded = jwt.verify(token, secret);
+                clinicId = decoded?.clinicId || decoded?.clinic_id || decoded?.clinic?._id || decoded?.clinic?.id || null;
+                if (!userId) userId = decoded?._id || decoded?.id || decoded?.userId || null;
+                if (!clinicName && decoded?.clinicName) clinicName = decoded.clinicName;
+            } catch {}
+        }
 
         const newEnquiry = await enquiryService.createEnquiry(req.body, userId, clinicId, clinicName);
         res.status(201).json({
@@ -58,7 +71,8 @@ export const updateEnquiry = async (req, res, next) => {
     try {
         const { id } = req.params;
         const userId = req.userId;
-        const updated = await enquiryService.updateEnquiry(id, req.body, userId, req.clinicId, req.role);
+        const token = req.headers.authorization ? req.headers.authorization.split(' ')[1] : '';
+        const updated = await enquiryService.updateEnquiry(id, req.body, userId, req.clinicId, req.role, token);
         res.status(200).json({
             success: true,
             message: 'Enquiry updated successfully',
@@ -74,8 +88,9 @@ export const updateStatus = async (req, res, next) => {
         const userId = req.userId;
         const { status } = req.body;
         const { id } = req.params;
+        const token = req.headers.authorization ? req.headers.authorization.split(' ')[1] : '';
 
-        const updated = await enquiryService.updateStatus(id, status, userId, req.clinicId, req.role);
+        const updated = await enquiryService.updateStatus(id, status, userId, req.clinicId, req.role, token);
         res.status(200).json({
             success: true,
             message: `Successfully updated status of enquiry to ${status}`,
