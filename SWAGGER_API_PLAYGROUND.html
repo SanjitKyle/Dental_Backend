@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clinic API Playground & Swagger Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: #111827;
+      --card-border: #1f2937;
+      --panel-bg: #0d1322;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --accent: #38bdf8;
+      --get: #10b981;
+      --post: #3b82f6;
+      --put: #f59e0b;
+      --patch: #8b5cf6;
+      --delete: #ef4444;
+      --code-bg: #030712;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 80px;
+    }
+
+    /* Top Control Bar */
+    header {
+      background: var(--panel-bg);
+      border-bottom: 1px solid var(--card-border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-left h1 { font-size: 1.15rem; font-weight: 700; color: #fff; }
+    .badge-live {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--get);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+
+    .header-controls { display: flex; align-items: center; gap: 12px; }
+    .control-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; }
+    select, input[type="text"] {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus { border-color: var(--accent); }
+
+    .btn-auth {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #334155;
+      padding: 7px 16px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .btn-auth.authorized {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: var(--get);
+    }
+    .btn-auth:hover { border-color: var(--accent); }
+
+    /* Main Container */
+    .container {
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 20px;
+    }
+
+    /* Search & Filter Bar */
+    .filter-bar {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .search-input {
+      flex: 1;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+    }
+
+    /* Tag / Module Section */
+    .module-group {
+      margin-bottom: 28px;
+    }
+    .module-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #fff;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .module-desc { font-size: 0.8rem; color: var(--text-muted); font-weight: 400; }
+
+    /* Endpoint Accordion Item */
+    .api-item {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      margin-bottom: 10px;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .api-item:hover { border-color: #374151; }
+
+    .api-header {
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      user-select: none;
+      background: rgba(255,255,255,0.01);
+    }
+    .api-header:hover { background: rgba(255,255,255,0.03); }
+
+    .method {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      color: #fff;
+      min-width: 60px;
+      text-align: center;
+      letter-spacing: 0.05em;
+    }
+    .method-GET { background: var(--get); }
+    .method-POST { background: var(--post); }
+    .method-PUT { background: var(--put); }
+    .method-PATCH { background: var(--patch); }
+    .method-DELETE { background: var(--delete); }
+
+    .api-path {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #fff;
+    }
+    .api-summary {
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      margin-left: 6px;
+    }
+    .api-badge {
+      margin-left: auto;
+      font-size: 0.7rem;
+      background: rgba(255,255,255,0.05);
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: #9ca3af;
+    }
+
+    /* Endpoint Body Details */
+    .api-details {
+      display: none;
+      padding: 20px;
+      border-top: 1px solid var(--card-border);
+      background: var(--panel-bg);
+    }
+    .api-details.active { display: block; }
+
+    .param-group {
+      margin-bottom: 16px;
+    }
+    .param-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #9ca3af;
+      margin-bottom: 8px;
+      letter-spacing: 0.05em;
+    }
+
+    .param-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .param-label {
+      width: 140px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--accent);
+    }
+    .param-input {
+      flex: 1;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    .body-textarea {
+      width: 100%;
+      height: 160px;
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      color: #e5e7eb;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      padding: 10px 14px;
+      border-radius: 6px;
+      resize: vertical;
+      outline: none;
+      line-height: 1.4;
+    }
+    .body-textarea:focus { border-color: var(--accent); }
+
+    .btn-execute {
+      background: var(--post);
+      color: #fff;
+      border: none;
+      padding: 8px 20px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.15s;
+    }
+    .btn-execute:hover { opacity: 0.9; }
+    .btn-execute:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Live Response Panel */
+    .response-box {
+      margin-top: 20px;
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: none;
+    }
+    .response-box.has-data { display: block; }
+
+    .response-header {
+      padding: 8px 14px;
+      background: rgba(255,255,255,0.03);
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+    }
+    .status-badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .status-2xx { background: rgba(16, 185, 129, 0.2); color: var(--get); }
+    .status-4xx { background: rgba(245, 158, 11, 0.2); color: var(--put); }
+    .status-5xx { background: rgba(239, 68, 68, 0.2); color: var(--delete); }
+
+    pre.response-json {
+      padding: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      color: #e5e7eb;
+      overflow-x: auto;
+      max-height: 380px;
+    }
+
+    /* Modal for Auth */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.active { display: flex; }
+
+    .modal-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      width: 90%;
+      max-width: 520px;
+      padding: 24px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    }
+    .modal-title { font-size: 1.15rem; font-weight: 700; color: #fff; margin-bottom: 8px; }
+    .modal-desc { font-size: 0.82rem; color: var(--text-muted); margin-bottom: 18px; }
+    .token-textarea {
+      width: 100%;
+      height: 110px;
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      color: #fff;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      padding: 10px;
+      border-radius: 6px;
+      outline: none;
+      margin-bottom: 16px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .btn-secondary { background: #374151; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
+    .btn-primary { background: var(--accent); color: #000; font-weight: 700; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Nav Bar -->
+  <header>
+    <div class="header-left">
+      <h1>Clinic API Playground</h1>
+      <span class="badge-live">Gateway Live</span>
+    </div>
+
+    <div class="header-controls">
+      <span class="control-label">Target:</span>
+      <select id="baseUrlSelect">
+        <option value="https://dentalbackend.kyleinfotech.co.in">Production Gateway (https://...)</option>
+        <option value="http://localhost:5000">Local Gateway (http://localhost:5000)</option>
+      </select>
+
+      <button class="btn-auth" id="openAuthModalBtn">
+        <span id="authStatusDot">🔒</span>
+        <span id="authStatusText">Authorize Bearer</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main API Console -->
+  <div class="container">
+
+    <div class="filter-bar">
+      <input type="text" class="search-input" id="searchFilter" placeholder="Filter by endpoint path, method, or keyword (e.g. patients, /queue, invoice)...">
+    </div>
+
+    <!-- API List Container (populated via JS) -->
+    <div id="apiList"></div>
+
+  </div>
+
+  <!-- Auth Modal -->
+  <div class="modal-overlay" id="authModal">
+    <div class="modal-card">
+      <h2 class="modal-title">Bearer Token Authorization</h2>
+      <p class="modal-desc">Paste your JWT access token below. It will be stored in your browser's local storage and attached to all API requests automatically.</p>
+      
+      <textarea class="token-textarea" id="jwtInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
+      
+      <div class="modal-actions">
+        <button class="btn-secondary" id="clearAuthBtn">Clear</button>
+        <button class="btn-secondary" id="closeAuthModalBtn">Cancel</button>
+        <button class="btn-primary" id="saveAuthBtn">Save Token</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- API CATALOG SPECIFICATION ---
+    const API_SPEC = [
+      {
+        module: "1. Authentication & Onboarding",
+        desc: "Tenant provisioning, user accounts, JWT issuance",
+        endpoints: [
+          {
+            method: "POST",
+            path: "/api/auth/register-clinic",
+            summary: "Register new clinic tenant + admin account",
+            auth: "Public",
+            body: {
+              clinicName: "Apex Derma Clinic",
+              ownerName: "Dr. Rajesh Gupta",
+              email: "dr.rajesh@apexderma.com",
+              password: "Password@123",
+              phone: "+91 98765 43210",
+              city: "Mumbai",
+              state: "Maharashtra",
+              address: "Sunrise Plaza, Andheri",
+              tagline: "Specialized Aesthetic Care"
+            }
+          },
+          {
+            method: "POST",
+            path: "/api/auth/login",
+            summary: "User login (returns JWT token)",
+            auth: "Public",
+            body: {
+              email: "dr.rajesh@apexderma.com",
+              password: "Password@123"
+            }
+          },
+          {
+            method: "GET",
+            path: "/api/auth/me",
+            summary: "Get current session user & clinic profile",
+            auth: "Protected"
+          }
+        ]
+      },
+      {
+        module: "2. Clinic Settings & Profile",
+        desc: "White-label customization and notification toggles",
+        endpoints: [
+          {
+            method: "GET",
+            path: "/api/clinics/me",
+            summary: "Get clinic profile & notification preferences",
+            auth: "Protected"
+          },
+          {
+            method: "PATCH",
+            path: "/api/clinics/me",
+            summary: "Update clinic branding, logo, SMS/WhatsApp flags",
+            auth: "Protected (admin)",
+            body: {
+              tagline: "Center for Laser & Clinical Dermatology",
+              phone: "+91 98765 00000",
+              smsReminders: true,
+              whatsappAlerts: true,
+              emailReceipts: true,
+              autoQueueCalling: false
+            }
+          }
+        ]
+      },
+      {
+        module: "3. Doctors Directory",
+        desc: "Doctor schedules, specializations, and fee tiers",
+        endpoints: [
+          {
+            method: "GET",
+            path: "/api/doctors",
+            summary: "List all doctors",
+            auth: "Protected",
+            queryParams: [
+              { name: "status", default: "Active", example: "Active" },
+              { name: "search", default: "", example: "Rajesh" }
+            ]
+          },
+          {
+            method: "POST",
+            path: "/api/doctors",
+            summary: "Add new doctor to clinic",
+            auth: "Protected (admin)",
+            body: {
+              full_name: "Dr. Sneha Verma",
+              email: "dr.sneha@apexderma.com",
+              phone: "+91 98234 56789",
+              specialization: "Cosmetologist",
+              experience_years: 8,
+              consultation_fee: 1200,
+              shift_start_time: "10:00",
+              shift_end_time: "18:00",
+              working_days: ["Monday", "Wednesday", "Friday"],
+              status: "Active"
+            }
+          },
+          {
+            method: "GET",
+            path: "/api/doctors/:id",
+            summary: "Get single doctor details",
+            auth: "Protected",
+            pathParams: [{ name: "id", example: "6745a3c9b..." }]
+          }
+        ]
+      },
+      {
+        module: "4. Patient Records & Vitals",
+        desc: "Demographics, Fitzpatrick skin types, and medical alerts",
+        endpoints: [
+          {
+            method: "GET",
+            path: "/api/patients",
+            summary: "List patients with pagination & search",
+            auth: "Protected",
+            queryParams: [
+              { name: "page", default: "1" },
+              { name: "limit", default: "20" },
+              { name: "search", default: "", example: "Pooja" }
+            ]
+          },
+          {
+            method: "POST",
+            path: "/api/patients",
+            summary: "Register new patient",
+            auth: "Protected",
+            body: {
+              full_name: "Pooja Sharma",
+              phone: "+91 98111 22334",
+              email: "pooja.sharma@gmail.com",
+              gender: "Female",
+              date_of_birth: "1994-06-15",
+              blood_group: "B+",
+              height: 165,
+              weight: 58,
+              skinType: "Combination",
+              fitzpatrickScale: "Type III",
+              medicalAlerts: ["Penicillin Allergy", "Isotretinoin Therapy"],
+              emergency_contact_name: "Vikas Sharma",
+              emergency_contact_phone: "+91 98111 99887",
+              relation: "Spouse",
+              note: "Presenting with Grade III acne"
+            }
+          },
+          {
+            method: "GET",
+            path: "/api/patients/:id",
+            summary: "Get single patient profile & alerts",
+            auth: "Protected",
+            pathParams: [{ name: "id", example: "6745a552b..." }]
+          },
+          {
+            method: "PUT",
+            path: "/api/patients/:id/alerts",
+            summary: "Update patient medical alerts/allergies",
+            auth: "Protected (admin, doctor)",
+            pathParams: [{ name: "id", example: "6745a552b..." }],
+            body: {
+              medicalAlerts: ["Isotretinoin Therapy", "Severe Sun Sensitivity"]
+            }
+          }
+        ]
+      },
+      {
+        module: "5. Appointments & OPD Scheduling",
+        desc: "Consultation slots, procedure bookings, and stats",
+        endpoints: [
+          {
+            method: "GET",
+            path: "/api/appointments",
+            summary: "Query appointments by date, doctor, or status",
+            auth: "Protected",
+            queryParams: [
+              { name: "date", default: "2026-11-26" },
+              { name: "status", default: "", example: "Scheduled" }
+            ]
+          },
+          {
+            method: "POST",
+            path: "/api/appointments",
+            summary: "Book new appointment or procedure",
+            auth: "Protected",
+            body: {
+              patient: "6745a552b...",
+              doctor: "6745a3c9b...",
+              date: "2026-11-28",
+              start_time: "11:30",
+              end_time: "12:00",
+              service: "Salicylic 20% Peel",
+              visit_type: "Procedure",
+              reasonForVisit: "Acne flare session 2"
+            }
+          },
+          {
+            method: "GET",
+            path: "/api/appointments/stats/today",
+            summary: "Get today's appointment summary metrics",
+            auth: "Protected"
+          }
+        ]
+      },
+      {
+        module: "6. Live OPD Queue & Tokens",
+        desc: "Sequential daily tokens per doctor starting at 1 each day",
+        endpoints: [
+          {
+            method: "POST",
+            path: "/api/queue/issue",
+            summary: "Issue queue token for patient or appointment",
+            auth: "Protected",
+            body: {
+              doctorId: "6745a3c9b...",
+              doctorName: "Dr. Rajesh Gupta",
+              patientId: "6745a552b...",
+              patientName: "Pooja Sharma",
+              patientPhone: "+91 98111 22334",
+              tokenType: "APPOINTMENT"
+            }
+          },
+          {
+            method: "GET",
+            path: "/api/queue/live/:doctorId",
+            summary: "Get real-time active waiting queue for doctor",
+            auth: "Protected",
+            pathParams: [{ name: "doctorId", example: "6745a3c9b..." }],
+            queryParams: [{ name: "date", default: "2026-11-26" }]
+          },
+          {
+            method: "PATCH",
+            path: "/api/queue/:id/status",
+            summary: "Advance token status (WAITING -> IN_CONSULTATION -> COMPLETED)",
+            auth: "Protected",
+            pathParams: [{ name: "id", example: "6745a799b..." }],
+            body: {
+              status: "IN_CONSULTATION"
+            }
+          }
+        ]
+      },
+      {
+        module: "7. Prescriptions & Formulations",
+        desc: "Dermatological prescription orders with auto-numbering",
+        endpoints: [
+          {
+            method: "POST",
+            path: "/api/prescriptions",
+            summary: "Generate new prescription",
+            auth: "Protected (admin, doctor)",
+            body: {
+              patientId: "6745a552b...",
+              doctorId: "6745a3c9b...",
+              vitals: { bloodPressure: "120/80", pulse: 74, weight: 58 },
+              diagnosis: "Grade III Acne Vulgaris",
+              symptoms: ["Papules on cheeks", "Comedones on forehead"],
+              medications: [
+                {
+                  medicineName: "Doxycycline 100mg",
+                  genericName: "Doxycycline",
+                  dosageForm: "Capsule",
+                  dosage: "1 Cap",
+                  frequency: "Twice daily",
+                  duration: { value: 21, unit: "Days" },
+                  quantity: 42,
+                  instructions: "After meals"
+                }
+              ],
+              followUpDate: "2026-12-19"
+            }
+          },
+          {
+            method: "GET",
+            path: "/api/prescriptions/:id",
+            summary: "Get prescription by ID",
+            auth: "Protected",
+            pathParams: [{ name: "id", example: "6745a882b..." }]
+          }
+        ]
+      },
+      {
+        module: "8. Invoicing & Billing Engine",
+        desc: "Itemized billing with automated server-side GST recalculation",
+        endpoints: [
+          {
+            method: "POST",
+            path: "/api/invoices",
+            summary: "Create invoice (totals recalculated server-side)",
+            auth: "Protected (admin, staff)",
+            body: {
+              patientId: "6745a552b...",
+              doctorId: "6745a3c9b...",
+              items: [
+                { description: "Specialist Consultation", qty: 1, rate: 1200, discount: 200 },
+                { description: "Chemical Peel Session", qty: 1, rate: 2500, discount: 0 }
+              ],
+              taxPercent: 18,
+              dueDate: "2026-12-05",
+              notes: "Initial consultation & procedure invoice"
+            }
+          },
+          {
+            method: "PATCH",
+            path: "/api/invoices/:id",
+            summary: "Record payment against invoice",
+            auth: "Protected (admin, staff)",
+            pathParams: [{ name: "id", example: "6745a991b..." }],
+            body: {
+              paymentMethod: "UPI",
+              status: "Paid",
+              notes: "Paid via Google Pay transaction"
+            }
+          }
+        ]
+      },
+      {
+        module: "9. Enquiry & Lead CRM",
+        desc: "Lead pipeline and automated 1-click patient conversion",
+        endpoints: [
+          {
+            method: "POST",
+            path: "/api/enquiries",
+            summary: "Create new lead",
+            auth: "Protected",
+            body: {
+              name: "Simran Kaur",
+              phone: "+91 97777 88899",
+              email: "simran.k@yahoo.com",
+              source: "Instagram/Social",
+              interestedService: "HydraFacial Glow Package",
+              notes: "Inquired via Instagram DM"
+            }
+          },
+          {
+            method: "POST",
+            path: "/api/enquiries/:id/convert",
+            summary: "Convert lead to full patient",
+            auth: "Protected",
+            pathParams: [{ name: "id", example: "6745b101b..." }],
+            body: {
+              assigned_doctor_id: "6745a3c9b...",
+              gender: "Female",
+              skinType: "Oily"
+            }
+          }
+        ]
+      },
+      {
+        module: "10. Skin Treatment Mapping",
+        desc: "Face & body anatomical skin concern mapping",
+        endpoints: [
+          {
+            method: "GET",
+            path: "/api/skin-charts/patient/:patientId",
+            summary: "Get skin chart for patient",
+            auth: "Protected",
+            pathParams: [{ name: "patientId", example: "6745a552b..." }]
+          },
+          {
+            method: "PATCH",
+            path: "/api/skin-charts/patient/:patientId/region/:regionId",
+            summary: "Update anatomical region concern & treatment",
+            auth: "Protected (admin, doctor)",
+            pathParams: [
+              { name: "patientId", example: "6745a552b..." },
+              { name: "regionId", example: "forehead" }
+            ],
+            body: {
+              concern: "Comedonal Acne",
+              severity: "Moderate",
+              recommendedTreatment: "Salicylic 20% Peel"
+            }
+          }
+        ]
+      },
+      {
+        module: "11. Clinical Supply & Lab Orders",
+        desc: "Custom skincare formulation and supply tracker",
+        endpoints: [
+          {
+            method: "POST",
+            path: "/api/lab-orders",
+            summary: "Place custom formulation order",
+            auth: "Protected",
+            body: {
+              patientId: "6745a552b...",
+              patientName: "Pooja Sharma",
+              doctorId: "6745a3c9b...",
+              labName: "DermaCare Custom Lab",
+              productType: "Hydroquinone 4% + Kojic Acid Cream",
+              labCost: 850,
+              patientPrice: 1600,
+              expectedDelivery: "2026-12-02"
+            }
+          },
+          {
+            method: "GET",
+            path: "/api/lab-orders",
+            summary: "List all lab orders",
+            auth: "Protected"
+          }
+        ]
+      },
+      {
+        module: "12. Staff Management",
+        desc: "Clinic assistants, nurses, and permission assignments",
+        endpoints: [
+          {
+            method: "GET",
+            path: "/api/staff",
+            summary: "List all staff members",
+            auth: "Protected"
+          },
+          {
+            method: "POST",
+            path: "/api/staff",
+            summary: "Create staff with permissions",
+            auth: "Protected (admin)",
+            body: {
+              name: "Ananya Sen",
+              email: "ananya.nurse@apexderma.com",
+              phone: "+91 98333 44556",
+              designation: "Aesthetic Nurse",
+              department: "Procedures",
+              permissions: ["CREATE_PATIENT", "MANAGE_QUEUE", "VIEW_PRESCRIPTIONS"]
+            }
+          }
+        ]
+      },
+      {
+        module: "13. Dashboard KPIs & Analytics",
+        desc: "Real-time clinic analytics and revenue metrics",
+        endpoints: [
+          {
+            method: "GET",
+            path: "/api/dashboard/stats",
+            summary: "Fetch real-time KPIs",
+            auth: "Protected"
+          }
+        ]
+      }
+    ];
+
+    // --- RENDER API PLAYGROUND ---
+    const apiListContainer = document.getElementById('apiList');
+
+    function renderApiList(items) {
+      apiListContainer.innerHTML = '';
+      items.forEach((group, gIdx) => {
+        const groupEl = document.createElement('div');
+        groupEl.className = 'module-group';
+        groupEl.innerHTML = `
+          <div class="module-title">
+            <span>${group.module}</span>
+            <span class="module-desc">${group.desc}</span>
+          </div>
+        `;
+
+        group.endpoints.forEach((ep, eIdx) => {
+          const itemEl = document.createElement('div');
+          itemEl.className = 'api-item';
+          const epId = `ep-${gIdx}-${eIdx}`;
+
+          itemEl.innerHTML = `
+            <div class="api-header" onclick="toggleEndpoint('${epId}')">
+              <span class="method method-${ep.method}">${ep.method}</span>
+              <span class="api-path">${ep.path}</span>
+              <span class="api-summary">${ep.summary}</span>
+              <span class="api-badge">${ep.auth}</span>
+            </div>
+            <div class="api-details" id="${epId}">
+              <div class="param-title">Description</div>
+              <p style="font-size:0.85rem; color:#d1d5db; margin-bottom:14px;">${ep.summary}</p>
+
+              <!-- Path Parameters -->
+              ${ep.pathParams ? `
+                <div class="param-group">
+                  <div class="param-title">Path Parameters</div>
+                  ${ep.pathParams.map(p => `
+                    <div class="param-row">
+                      <span class="param-label">${p.name}</span>
+                      <input type="text" class="param-input" id="${epId}-path-${p.name}" value="${p.example || ''}" placeholder="e.g. ${p.example || ''}">
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <!-- Query Parameters -->
+              ${ep.queryParams ? `
+                <div class="param-group">
+                  <div class="param-title">Query Parameters</div>
+                  ${ep.queryParams.map(q => `
+                    <div class="param-row">
+                      <span class="param-label">${q.name}</span>
+                      <input type="text" class="param-input" id="${epId}-query-${q.name}" value="${q.default || ''}" placeholder="${q.example || ''}">
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <!-- Request Body -->
+              ${ep.body ? `
+                <div class="param-group">
+                  <div class="param-title">Request Body (JSON)</div>
+                  <textarea class="body-textarea" id="${epId}-body">${JSON.stringify(ep.body, null, 2)}</textarea>
+                </div>
+              ` : ''}
+
+              <button class="btn-execute" id="${epId}-btn" onclick="executeApi('${epId}', ${gIdx}, ${eIdx})">
+                <span>▶ Execute Request</span>
+              </button>
+
+              <!-- Response Output -->
+              <div class="response-box" id="${epId}-resp">
+                <div class="response-header">
+                  <span>Response: <strong id="${epId}-status" class="status-badge">...</strong></span>
+                  <span id="${epId}-time">0 ms</span>
+                </div>
+                <pre class="response-json" id="${epId}-json">// Waiting for execution...</pre>
+              </div>
+            </div>
+          `;
+          groupEl.appendChild(itemEl);
+        });
+
+        apiListContainer.appendChild(groupEl);
+      });
+    }
+
+    renderApiList(API_SPEC);
+
+    // Toggle Accordion
+    function toggleEndpoint(id) {
+      const el = document.getElementById(id);
+      el.classList.toggle('active');
+    }
+
+    // --- API EXECUTION ENGINE ---
+    async function executeApi(epId, gIdx, eIdx) {
+      const ep = API_SPEC[gIdx].endpoints[eIdx];
+      const baseUrl = document.getElementById('baseUrlSelect').value.replace(/\/$/, '');
+      const btn = document.getElementById(`${epId}-btn`);
+      const respBox = document.getElementById(`${epId}-resp`);
+      const statusEl = document.getElementById(`${epId}-status`);
+      const timeEl = document.getElementById(`${epId}-time`);
+      const jsonEl = document.getElementById(`${epId}-json`);
+
+      // 1. Resolve Path Params
+      let resolvedPath = ep.path;
+      if (ep.pathParams) {
+        ep.pathParams.forEach(p => {
+          const val = document.getElementById(`${epId}-path-${p.name}`).value.trim();
+          resolvedPath = resolvedPath.replace(`:${p.name}`, encodeURIComponent(val));
+        });
+      }
+
+      // 2. Resolve Query Params
+      let queryStr = '';
+      if (ep.queryParams) {
+        const qp = new URLSearchParams();
+        ep.queryParams.forEach(q => {
+          const val = document.getElementById(`${epId}-query-${q.name}`).value.trim();
+          if (val) qp.append(q.name, val);
+        });
+        const str = qp.toString();
+        if (str) queryStr = `?${str}`;
+      }
+
+      const fullUrl = `${baseUrl}${resolvedPath}${queryStr}`;
+
+      // 3. Resolve Request Body
+      let bodyData = undefined;
+      if (ep.body && ['POST', 'PUT', 'PATCH'].includes(ep.method)) {
+        try {
+          const raw = document.getElementById(`${epId}-body`).value;
+          bodyData = raw.trim() ? raw : undefined;
+        } catch (err) {
+          alert('Invalid JSON in request body!');
+          return;
+        }
+      }
+
+      // 4. Attach Headers
+      const headers = { 'Content-Type': 'application/json' };
+      const token = localStorage.getItem('clinic_api_token');
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      // 5. Send Request
+      btn.disabled = true;
+      btn.innerText = 'Sending...';
+      const startTime = performance.now();
+
+      try {
+        const res = await fetch(fullUrl, {
+          method: ep.method,
+          headers,
+          body: bodyData
+        });
+
+        const elapsed = Math.round(performance.now() - startTime);
+        timeEl.innerText = `${elapsed} ms`;
+
+        statusEl.className = 'status-badge ' + (res.status < 300 ? 'status-2xx' : (res.status < 500 ? 'status-4xx' : 'status-5xx'));
+        statusEl.innerText = `${res.status} ${res.statusText}`;
+
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const json = await res.json();
+          jsonEl.innerText = JSON.stringify(json, null, 2);
+
+          // Auto-save token if logging in or registering clinic!
+          if (json.data && json.data.token) {
+            localStorage.setItem('clinic_api_token', json.data.token);
+            updateAuthBadge();
+          }
+        } else {
+          const text = await res.text();
+          jsonEl.innerText = text;
+        }
+
+        respBox.classList.add('has-data');
+      } catch (err) {
+        const elapsed = Math.round(performance.now() - startTime);
+        timeEl.innerText = `${elapsed} ms`;
+        statusEl.className = 'status-badge status-5xx';
+        statusEl.innerText = 'Network Error';
+        jsonEl.innerText = JSON.stringify({
+          error: "Failed to fetch from Gateway",
+          message: err.message,
+          hint: "Ensure the Gateway is running on the selected Base URL and CORS allows your origin."
+        }, null, 2);
+        respBox.classList.add('has-data');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '▶ Execute Request';
+      }
+    }
+
+    // --- AUTHENTICATION MODAL LOGIC ---
+    const authModal = document.getElementById('authModal');
+    const openAuthBtn = document.getElementById('openAuthModalBtn');
+    const closeAuthBtn = document.getElementById('closeAuthModalBtn');
+    const saveAuthBtn = document.getElementById('saveAuthBtn');
+    const clearAuthBtn = document.getElementById('clearAuthBtn');
+    const jwtInput = document.getElementById('jwtInput');
+    const authStatusDot = document.getElementById('authStatusDot');
+    const authStatusText = document.getElementById('authStatusText');
+
+    function updateAuthBadge() {
+      const token = localStorage.getItem('clinic_api_token');
+      if (token) {
+        openAuthBtn.classList.add('authorized');
+        authStatusDot.innerText = '🔓';
+        authStatusText.innerText = 'Authorized';
+        jwtInput.value = token;
+      } else {
+        openAuthBtn.classList.remove('authorized');
+        authStatusDot.innerText = '🔒';
+        authStatusText.innerText = 'Authorize Bearer';
+        jwtInput.value = '';
+      }
+    }
+
+    openAuthBtn.addEventListener('click', () => { authModal.classList.add('active'); });
+    closeAuthBtn.addEventListener('click', () => { authModal.classList.remove('active'); });
+    saveAuthBtn.addEventListener('click', () => {
+      const t = jwtInput.value.trim();
+      if (t) {
+        localStorage.setItem('clinic_api_token', t);
+      } else {
+        localStorage.removeItem('clinic_api_token');
+      }
+      updateAuthBadge();
+      authModal.classList.remove('active');
+    });
+    clearAuthBtn.addEventListener('click', () => {
+      localStorage.removeItem('clinic_api_token');
+      updateAuthBadge();
+      authModal.classList.remove('active');
+    });
+
+    updateAuthBadge();
+
+    // --- SEARCH / FILTER ---
+    const searchFilter = document.getElementById('searchFilter');
+    searchFilter.addEventListener('input', (e) => {
+      const term = e.target.value.toLowerCase();
+      document.querySelectorAll('.api-item').forEach(item => {
+        const text = item.innerText.toLowerCase();
+        item.style.display = text.includes(term) ? 'block' : 'none';
+      });
+    });
+  </script>
+</body>
+</html>
