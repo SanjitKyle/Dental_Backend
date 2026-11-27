@@ -161,7 +161,7 @@ router.patch('/me', authMiddleware, clinicController.updateMyClinic);
  *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
  *       - in: query
  *         name: plan
- *         schema: { type: string, enum: [ALL, TRIAL, STARTER, PRO, ENTERPRISE] }
+ *         schema: { type: string, enum: [ALL, TRIAL, STARTER, GROWTH, PRO, ENTERPRISE] }
  *       - in: query
  *         name: status
  *         schema: { type: string, enum: [ALL, ACTIVE, PAST_DUE, CANCELLED, EXPIRED] }
@@ -235,7 +235,7 @@ router.patch('/:id/status', authMiddleware, requireSuperAdmin, clinicController.
  *           schema:
  *             type: object
  *             properties:
- *               plan: { type: string, enum: [TRIAL, STARTER, PRO, ENTERPRISE] }
+ *               plan: { type: string, enum: [TRIAL, STARTER, GROWTH, PRO, ENTERPRISE] }
  *               status: { type: string, enum: [ACTIVE, PAST_DUE, CANCELLED, EXPIRED] }
  *               trialEndsAt: { type: string, format: date-time, nullable: true }
  *               currentPeriodEnd: { type: string, format: date-time, nullable: true }

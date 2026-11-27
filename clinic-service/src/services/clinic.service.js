@@ -7,6 +7,15 @@ dotenv.config();
 const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL || 'http://127.0.0.1:5001/api/auth';
 
 /**
+ * Helper to calculate 2 months (60 days) free trial end date
+ */
+export const getTwoMonthsExpiry = () => {
+  const d = new Date();
+  d.setMonth(d.getMonth() + 2);
+  return d;
+};
+
+/**
  * Create Clinic Tenant Only (Used by auth-service or direct creation)
  * First step of onboarding: stores the clinic and generates the clinicId (_id).
  */
@@ -59,9 +68,19 @@ export const createClinicTenantOnly = async (payload) => {
     emailReceipts: emailReceipts !== undefined ? !!emailReceipts : true,
     autoQueueCalling: autoQueueCalling !== undefined ? !!autoQueueCalling : false,
     subscription: {
-      plan: 'TRIAL',
+      plan: 'GROWTH',
       status: 'ACTIVE',
-      trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14-day free trial
+      billingCycle: 'monthly',
+      currency: 'INR',
+      trialEndsAt: getTwoMonthsExpiry(), // 2-month Free Trial on Growth Package
+      currentPeriodStart: new Date(),
+      currentPeriodEnd: getTwoMonthsExpiry(),
+      nextBillingAmount: 3999,
+      maxDoctors: 5,
+      maxPatients: -1,
+      maxStaff: 20,
+      smsCreditsLimit: 1000,
+      smsCreditsUsed: 0,
     },
   });
 };
@@ -108,9 +127,19 @@ export const registerNewClinic = async (payload) => {
       state: state || '',
     },
     subscription: {
-      plan: 'TRIAL',
+      plan: 'GROWTH',
       status: 'ACTIVE',
-      trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14-day free trial
+      billingCycle: 'monthly',
+      currency: 'INR',
+      trialEndsAt: getTwoMonthsExpiry(), // 2-month Free Trial on Growth Package
+      currentPeriodStart: new Date(),
+      currentPeriodEnd: getTwoMonthsExpiry(),
+      nextBillingAmount: 3999,
+      maxDoctors: 5,
+      maxPatients: -1,
+      maxStaff: 20,
+      smsCreditsLimit: 1000,
+      smsCreditsUsed: 0,
     },
   });
 
@@ -226,7 +255,7 @@ export const updateClinicSubscription = async (clinicId, changes) => {
 
   const subscription = {};
   if (Object.hasOwn(changes, 'plan')) {
-    const availablePlans = ['TRIAL', 'STARTER', 'PRO', 'ENTERPRISE'];
+    const availablePlans = ['TRIAL', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'];
     if (!availablePlans.includes(changes.plan)) {
       throw new AppError(`plan must be one of: ${availablePlans.join(', ')}`, 400);
     }
@@ -275,10 +304,11 @@ export const getPlatformMetrics = async () => {
 };
 
 const PLAN_LIMITS = {
-  TRIAL: { maxDoctors: 3, maxStaff: 5 },
-  STARTER: { maxDoctors: 5, maxStaff: 10 },
-  PRO: { maxDoctors: 20, maxStaff: 50 },
-  ENTERPRISE: { maxDoctors: 999, maxStaff: 999 },
+  TRIAL: { maxDoctors: 3, maxStaff: 5, maxPatients: 300, smsCredits: 100 },
+  STARTER: { maxDoctors: 1, maxStaff: 5, maxPatients: 300, smsCredits: 100 },
+  GROWTH: { maxDoctors: 5, maxStaff: 20, maxPatients: -1, smsCredits: 1000 },
+  PRO: { maxDoctors: 20, maxStaff: 50, maxPatients: -1, smsCredits: 2000 },
+  ENTERPRISE: { maxDoctors: 999, maxStaff: 999, maxPatients: -1, smsCredits: 5000 },
 };
 
 /**
@@ -340,7 +370,7 @@ export const checkClinicEntitlement = async (clinicId, resourceType = null) => {
  * 💳 Self-Service Plan Upgrade (Clinic Admin)
  */
 export const upgradeClinicPlan = async (clinicId, newPlan) => {
-  const availablePlans = ['STARTER', 'PRO', 'ENTERPRISE'];
+  const availablePlans = ['STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'];
   if (!availablePlans.includes(newPlan)) {
     throw new AppError(`Valid upgrade plans are: ${availablePlans.join(', ')}`, 400);
   }

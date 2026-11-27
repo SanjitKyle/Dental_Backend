@@ -42,7 +42,7 @@ const AuthRouter = Router();
  *               state: { type: string, example: "Maharashtra" }
  *     responses:
  *       201:
- *         description: Clinic created with 14-day free trial and JWT token
+ *         description: Clinic created with 2-month Free Trial on Growth Package and JWT token
  */
 AuthRouter.post('/register-clinic', RegisterClinic);
 

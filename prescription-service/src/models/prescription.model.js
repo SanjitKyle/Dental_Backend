@@ -67,7 +67,6 @@ const PrescriptionSchema = new mongoose.Schema({
     prescriptionNumber: {
         type: String,
         unique: true,
-        required: true,
         index: true
     },
     patientId: {

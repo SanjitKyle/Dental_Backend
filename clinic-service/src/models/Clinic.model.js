@@ -106,7 +106,7 @@ const ClinicSchema = new mongoose.Schema(
       plan: {
         type: String,
         enum: ['TRIAL', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'],
-        default: 'TRIAL',
+        default: 'GROWTH',
       },
       status: {
         type: String,
@@ -124,7 +124,11 @@ const ClinicSchema = new mongoose.Schema(
       },
       trialEndsAt: {
         type: Date,
-        default: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+        default: () => {
+          const d = new Date();
+          d.setMonth(d.getMonth() + 2);
+          return d;
+        },
       },
       currentPeriodStart: {
         type: Date,
@@ -132,7 +136,11 @@ const ClinicSchema = new mongoose.Schema(
       },
       currentPeriodEnd: {
         type: Date,
-        default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        default: () => {
+          const d = new Date();
+          d.setMonth(d.getMonth() + 2);
+          return d;
+        },
       },
       cancelAtPeriodEnd: {
         type: Boolean,

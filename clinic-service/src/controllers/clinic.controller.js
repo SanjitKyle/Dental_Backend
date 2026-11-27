@@ -18,7 +18,7 @@ export const registerClinic = async (req, res, next) => {
     const clinic = await clinicService.registerNewClinic(req.body);
     res.status(201).json({
       success: true,
-      message: 'Clinic registered successfully with 14-day Free Trial',
+      message: 'Clinic registered successfully with 2-month Free Trial on Growth Package',
       data: clinic,
     });
   } catch (err) {
@@ -186,7 +186,7 @@ export const upgradeMyPlan = async (req, res, next) => {
 
     const { plan } = req.body;
     if (!plan) {
-      return res.status(400).json({ success: false, message: 'plan is required (STARTER, PRO, ENTERPRISE)' });
+      return res.status(400).json({ success: false, message: 'plan is required (STARTER, GROWTH, PRO, ENTERPRISE)' });
     }
 
     const updated = await clinicService.upgradeClinicPlan(clinicId, plan);

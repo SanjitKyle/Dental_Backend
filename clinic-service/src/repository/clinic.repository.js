@@ -38,7 +38,10 @@ export const getPlatformStats = async () => {
         total: { $sum: 1 },
         active: { $sum: { $cond: ['$isActive', 1, 0] } },
         trial: { $sum: { $cond: [{ $eq: ['$subscription.plan', 'TRIAL'] }, 1, 0] } },
+        starter: { $sum: { $cond: [{ $eq: ['$subscription.plan', 'STARTER'] }, 1, 0] } },
+        growth: { $sum: { $cond: [{ $eq: ['$subscription.plan', 'GROWTH'] }, 1, 0] } },
         pro: { $sum: { $cond: [{ $eq: ['$subscription.plan', 'PRO'] }, 1, 0] } },
+        enterprise: { $sum: { $cond: [{ $eq: ['$subscription.plan', 'ENTERPRISE'] }, 1, 0] } },
         activeSubscriptions: { $sum: { $cond: [{ $eq: ['$subscription.status', 'ACTIVE'] }, 1, 0] } },
         pastDue: { $sum: { $cond: [{ $eq: ['$subscription.status', 'PAST_DUE'] }, 1, 0] } },
         cancelled: { $sum: { $cond: [{ $eq: ['$subscription.status', 'CANCELLED'] }, 1, 0] } },
@@ -48,7 +51,7 @@ export const getPlatformStats = async () => {
   ]);
 
   if (!summary) {
-    return { total: 0, active: 0, trial: 0, pro: 0, activeSubscriptions: 0, pastDue: 0, cancelled: 0, expired: 0 };
+    return { total: 0, active: 0, trial: 0, starter: 0, growth: 0, pro: 0, enterprise: 0, activeSubscriptions: 0, pastDue: 0, cancelled: 0, expired: 0 };
   }
   const { _id, ...stats } = summary;
   return stats;
