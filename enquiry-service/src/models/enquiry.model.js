@@ -34,6 +34,16 @@ const EnquirySchema = new mongoose.Schema({
         ],
         default: 'Website'
     },
+    priority: {
+        type: String,
+        enum: [
+            'Low', 'Medium', 'High', 'Urgent',
+            'low', 'medium', 'high', 'urgent',
+            'LOW', 'MEDIUM', 'HIGH', 'URGENT'
+        ],
+        default: 'Medium',
+        index: true
+    },
     interestedService: {
         type: String,
         trim: true,

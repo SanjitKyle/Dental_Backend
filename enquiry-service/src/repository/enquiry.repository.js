@@ -42,13 +42,11 @@ export const addFollowUp = async (id, followUpData, newStatus, userId) => {
     return await Enquiry.findByIdAndUpdate(id, update, { new: true });
 };
 
-export const updateStatus = async (id, status, userId) => {
+export const updateStatus = async (id, statusOrFields, userId) => {
     const updateData = {
-        status,
-        lastUpdatedBy: userId || 'system'
+        lastUpdatedBy: userId || 'system',
+        ...(typeof statusOrFields === 'string' ? { status: statusOrFields } : statusOrFields)
     };
-
-
 
     return await Enquiry.findByIdAndUpdate(
         id,

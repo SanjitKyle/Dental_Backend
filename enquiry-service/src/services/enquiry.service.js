@@ -27,6 +27,7 @@ export const createEnquiry = async (data, userId = null, clinicId = null, clinic
         notes: data.notes || data.message || '',
         message: data.message || data.notes || '',
         source: data.source || 'Website',
+        priority: data.priority ? (data.priority.charAt(0).toUpperCase() + data.priority.slice(1).toLowerCase()) : 'Medium',
         status: data.status || 'NEW',
         followUpDate: data.followUpDate || null,
         clinicId: effectiveClinicId ? String(effectiveClinicId) : null,
@@ -41,11 +42,12 @@ export const getEnquiries = async (query = {}, tenantInfo = {}) => {
     const {
         status,
         source,
+        priority,
         search,
         startDate,
         endDate,
         page = 1,
-        limit = 20
+        limit = 50
     } = query;
 
     const { clinicId, role } = tenantInfo;
@@ -69,6 +71,10 @@ export const getEnquiries = async (query = {}, tenantInfo = {}) => {
     }
     if (source) {
         filters.source = source;
+    }
+    if (priority && priority.toUpperCase() !== 'ALL') {
+        const normPriority = priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase();
+        filters.priority = { $in: [normPriority, priority.toLowerCase(), priority.toUpperCase()] };
     }
 
     if (startDate || endDate) {
@@ -125,21 +131,32 @@ export const updateEnquiry = async (id, updateData, userId, clinicId = null, rol
 
     const payload = {
         ...updateData,
+        ...(updateData.priority ? { priority: updateData.priority.charAt(0).toUpperCase() + updateData.priority.slice(1).toLowerCase() } : {}),
         lastUpdatedBy: userId || 'system'
     };
 
     return await enquiryRepo.updateById(id, payload);
 };
 
-export const updateStatus = async (enquiryId, status, userId, clinicId = null, role = null, token = null) => {
+export const updateStatus = async (enquiryId, statusOrBody, userId, clinicId = null, role = null, token = null) => {
     const existing = await getEnquiryById(enquiryId, clinicId, role);
+
+    const status = typeof statusOrBody === 'string' ? statusOrBody : (statusOrBody?.status || null);
+    const priority = typeof statusOrBody === 'object' ? (statusOrBody?.priority || null) : null;
 
     const isConverting = status && status.toUpperCase() === 'CONVERTED';
     if (isConverting && existing.status !== 'CONVERTED') {
-        return await convertEnquiry(enquiryId, {}, userId, token, clinicId, role);
+        const convPayload = typeof statusOrBody === 'object' ? statusOrBody : {};
+        return await convertEnquiry(enquiryId, convPayload, userId, token, clinicId, role);
     }
 
-    const updated = await enquiryRepo.updateStatus(enquiryId, status, userId);
+    const updateFields = {};
+    if (status) updateFields.status = status;
+    if (priority) {
+        updateFields.priority = priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase();
+    }
+
+    const updated = await enquiryRepo.updateStatus(enquiryId, updateFields, userId);
     if (!updated) {
         throw new AppError('Status could not be updated', 400);
     }

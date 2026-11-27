@@ -5,6 +5,7 @@ import {
     getEnquiryById,
     updateEnquiry,
     updateStatus,
+    updatePriority,
     convertEnquiry,
     deleteEnquiry
 } from '../controllers/enquiry.controller.js';
@@ -23,7 +24,9 @@ router.post('/', createEnquiry);
 router.get('/', authMiddleware, requireEnquiryPermission, getEnquiries);
 router.get('/:id', authMiddleware, requireEnquiryPermission, getEnquiryById);
 router.put('/:id', authMiddleware, requireEnquiryPermission, updateEnquiry);
+router.patch('/:id', authMiddleware, requireEnquiryPermission, updateEnquiry);
 router.patch('/:id/status', authMiddleware, requireEnquiryPermission, updateStatus);
+router.patch('/:id/priority', authMiddleware, requireEnquiryPermission, updatePriority);
 router.post('/:id/convert', authMiddleware, requireEnquiryPermission, convertEnquiry);
 router.delete('/:id', authMiddleware, requireEnquiryPermission, deleteEnquiry);
 
