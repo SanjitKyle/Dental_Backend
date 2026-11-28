@@ -8,7 +8,7 @@ export const create = async (data, token) => {
         name: fullName,
         email: email,
         role: "staff",
-        password: "default123",
+        password: "staff123",
         clinicId: data.clinicId || null,
         clinicName: data.clinicName || null,
         phone: data.phoneNumber || ''

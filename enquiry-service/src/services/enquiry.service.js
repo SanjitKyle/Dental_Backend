@@ -131,6 +131,8 @@ export const updateEnquiry = async (id, updateData, userId, clinicId = null, rol
 
     const payload = {
         ...updateData,
+        ...(updateData.serviceRequested ? { interestedService: updateData.serviceRequested } : {}),
+        ...(updateData.message ? { notes: updateData.message } : {}),
         ...(updateData.priority ? { priority: updateData.priority.charAt(0).toUpperCase() + updateData.priority.slice(1).toLowerCase() } : {}),
         lastUpdatedBy: userId || 'system'
     };
