@@ -7,7 +7,9 @@ import {
     ForgotPassword,
     ResetPassword,
     ChangePassword,
-    GetCurrentUser
+    GetCurrentUser,
+    UpdateUserPermissions,
+    UpdateUserPermissionsByEmail
 } from "../controllers/Auth.js";
 import { Authorization } from "../middleware/Authorization.js";
 const AuthRouter = Router();
@@ -157,5 +159,9 @@ AuthRouter.post('/change-password', Authorization, ChangePassword);
  *         description: User profile data
  */
 AuthRouter.get('/me', Authorization, GetCurrentUser);
+
+// Internal & Admin sync endpoints for User permissions
+AuthRouter.put('/users/:userId/permissions', UpdateUserPermissions);
+AuthRouter.put('/users/by-email/:email/permissions', UpdateUserPermissionsByEmail);
 
 export default AuthRouter;

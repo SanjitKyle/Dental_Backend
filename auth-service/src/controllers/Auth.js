@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import User from "../models/user.model.js";
 import { GetUserByEmail, RegisterNewUser, GetUserById, GetUserByResetToken } from "../repository/user.js";
 import generateToken from "../utils/jwt.js";
 import AppError from "../utils/AppError.js";
@@ -92,6 +93,31 @@ export const LoginUser = async (req, res, next) => {
         await existingUser.save();
 
         const role = normalizeRole(existingUser.role);
+
+        // For staff members, dynamically sync up-to-date permissions from staff-service
+        let effectivePermissions = Array.isArray(existingUser.permissions) ? [...existingUser.permissions] : [];
+        if (role === 'staff') {
+            try {
+                const staffServiceUrl = process.env.STAFF_SERVICE_URL || 'http://127.0.0.1:5008/api/staff';
+                const staffRes = await fetch(`${staffServiceUrl}?email=${encodeURIComponent(existingUser.email)}&limit=1`);
+                if (staffRes.ok) {
+                    const sJson = await staffRes.json();
+                    const staffList = Array.isArray(sJson.data) ? sJson.data : Array.isArray(sJson) ? sJson : [];
+                    const matchedStaff = staffList.find(s => 
+                        (s.email && s.email.toLowerCase().trim() === cleanEmail) ||
+                        (s.employeeuserId && String(s.employeeuserId) === String(existingUser._id))
+                    );
+                    if (matchedStaff && Array.isArray(matchedStaff.permissions) && matchedStaff.permissions.length > 0) {
+                        effectivePermissions = matchedStaff.permissions;
+                        existingUser.permissions = matchedStaff.permissions;
+                        await existingUser.save();
+                    }
+                }
+            } catch (err) {
+                console.warn('[auth-service] Non-blocking: Could not sync staff permissions from staff-service:', err.message);
+            }
+        }
+
         const token = await generateToken({
             userId: existingUser._id.toString(),
             _id: existingUser._id.toString(),
@@ -99,7 +125,7 @@ export const LoginUser = async (req, res, next) => {
             role,
             clinicId: existingUser.clinicId || null,
             clinicName: existingUser.clinicName || null,
-            permissions: existingUser.permissions || [],
+            permissions: effectivePermissions,
             name: existingUser.name
         });
 
@@ -131,10 +157,11 @@ export const LoginUser = async (req, res, next) => {
                     phone: existingUser.phone,
                     role,
                     status: existingUser.status || 'Active',
-                    permissions: existingUser.permissions || [],
+                    permissions: effectivePermissions,
                     clinicId: existingUser.clinicId || null,
                     clinicName: existingUser.clinicName || null
                 },
+                permissions: effectivePermissions,
                 clinic: clinicProfile || { _id: existingUser.clinicId, name: existingUser.clinicName }
             }
         });
@@ -460,6 +487,61 @@ export const GetCurrentUser = async (req, res, next) => {
                     _id: user.clinicId,
                     name: user.clinicName
                 }
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const UpdateUserPermissions = async (req, res, next) => {
+    try {
+        const { userId } = req.params;
+        const { permissions } = req.body;
+        const permsList = Array.isArray(permissions) ? permissions : [];
+        const user = await User.findByIdAndUpdate(
+            userId,
+            { permissions: permsList },
+            { new: true }
+        );
+        if (!user) {
+            return next(new AppError("User not found", 404));
+        }
+        res.status(200).json({
+            success: true,
+            message: "User permissions updated successfully",
+            data: {
+                userId: user._id,
+                email: user.email,
+                permissions: user.permissions
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const UpdateUserPermissionsByEmail = async (req, res, next) => {
+    try {
+        const { email } = req.params;
+        const { permissions } = req.body;
+        const cleanEmail = decodeURIComponent(email).toLowerCase().trim();
+        const permsList = Array.isArray(permissions) ? permissions : [];
+        const user = await User.findOneAndUpdate(
+            { email: cleanEmail },
+            { permissions: permsList },
+            { new: true }
+        );
+        if (!user) {
+            return next(new AppError("User not found", 404));
+        }
+        res.status(200).json({
+            success: true,
+            message: "User permissions updated successfully",
+            data: {
+                userId: user._id,
+                email: user.email,
+                permissions: user.permissions
             }
         });
     } catch (err) {

@@ -64,6 +64,25 @@ export const updateStaff = async (id, data, clinicId = null, role = null) => {
         throw new AppError('Forbidden: Cannot update staff from another clinic', 403);
     }
     const staff = await staffRepository.update(id, data);
+
+    // Automatically sync updated permissions to auth-service User model
+    if (Array.isArray(data.permissions)) {
+        try {
+            const authUrl = process.env.AUTH_SERVICE_URL || 'http://127.0.0.1:5001/api/auth';
+            if (existing.employeeuserId) {
+                await axios.put(`${authUrl}/users/${existing.employeeuserId}/permissions`, {
+                    permissions: data.permissions
+                });
+            } else if (existing.email) {
+                await axios.put(`${authUrl}/users/by-email/${encodeURIComponent(existing.email)}/permissions`, {
+                    permissions: data.permissions
+                });
+            }
+        } catch (authSyncErr) {
+            console.warn('[staff-service] Non-blocking: Could not sync updated permissions to auth-service:', authSyncErr.message);
+        }
+    }
+
     return staff;
 };
 
