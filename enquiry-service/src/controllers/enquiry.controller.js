@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 
 const resolveClinicAndUser = (req) => {
     let userId = req.userId || null;
+    let userName = req.user?.name || req.user?.fullName || req.user?.email || null;
     let clinicId = req.clinicId || req.body?.clinicId || req.body?.clinic_id || req.headers?.['x-clinic-id'] || req.query?.clinicId || null;
     let clinicName = req.clinicName || req.body?.clinicName || '';
     let role = req.role || null;
@@ -14,18 +15,19 @@ const resolveClinicAndUser = (req) => {
             const decoded = jwt.verify(token, secret);
             if (!clinicId) clinicId = decoded?.clinicId || decoded?.clinic_id || decoded?.clinic?._id || decoded?.clinic?.id || null;
             if (!userId) userId = decoded?._id || decoded?.id || decoded?.userId || null;
+            if (!userName) userName = decoded?.name || decoded?.fullName || decoded?.email || null;
             if (!clinicName && decoded?.clinicName) clinicName = decoded.clinicName;
             if (!role && decoded?.role) role = decoded.role;
         } catch {}
     }
 
-    return { userId, clinicId, clinicName, role };
+    return { userId, userName, clinicId, clinicName, role };
 };
 
 export const createEnquiry = async (req, res, next) => {
     try {
-        const { userId, clinicId, clinicName } = resolveClinicAndUser(req);
-        const newEnquiry = await enquiryService.createEnquiry(req.body, userId, clinicId, clinicName);
+        const { userId, userName, clinicId, clinicName } = resolveClinicAndUser(req);
+        const newEnquiry = await enquiryService.createEnquiry(req.body, userId, clinicId, clinicName, userName);
         res.status(201).json({
             success: true,
             message: 'Enquiry submitted successfully',
@@ -78,12 +80,27 @@ export const getEnquiryById = async (req, res, next) => {
 export const updateEnquiry = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { userId, clinicId, role } = resolveClinicAndUser(req);
+        const { userId, userName, clinicId, role } = resolveClinicAndUser(req);
         const token = req.headers.authorization ? req.headers.authorization.split(' ')[1] : '';
-        const updated = await enquiryService.updateEnquiry(id, req.body, userId, clinicId, role, token);
+        const updated = await enquiryService.updateEnquiry(id, req.body, userId, clinicId, role, token, userName);
         res.status(200).json({
             success: true,
             message: 'Enquiry updated successfully',
+            data: updated
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const updateInternalNote = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { userId, userName, clinicId, role } = resolveClinicAndUser(req);
+        const updated = await enquiryService.updateInternalNote(id, req.body, userId, userName, clinicId, role);
+        res.status(200).json({
+            success: true,
+            message: 'Internal note updated successfully',
             data: updated
         });
     } catch (err) {

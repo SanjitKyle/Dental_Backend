@@ -1,8 +1,9 @@
 import * as enquiryRepo from '../repository/enquiry.repository.js';
 import AppError from '../utils/AppError.js';
 import axios from 'axios';
+import { ENQUIRY_ENTRY_TYPES, ENQUIRY_SOURCES } from '../models/enquiry.model.js';
 
-export const createEnquiry = async (data, userId = null, clinicId = null, clinicName = null) => {
+export const createEnquiry = async (data, userId = null, clinicId = null, clinicName = null, userName = null) => {
     if (!data.name || !data.name.trim()) {
         throw new AppError('Name is required', 400);
     }
@@ -11,6 +12,31 @@ export const createEnquiry = async (data, userId = null, clinicId = null, clinic
     }
 
     const effectiveClinicId = clinicId || data.clinicId || data.clinic_id || null;
+
+    const resolvedSource = data.source || (data.entryType && ENQUIRY_SOURCES.includes(data.entryType) ? data.entryType : 'Website');
+    const resolvedEntryType = data.entryType || (
+        resolvedSource === 'Instagram/Social'
+            ? 'Social Media'
+            : (ENQUIRY_ENTRY_TYPES.includes(resolvedSource) ? resolvedSource : 'Website')
+    );
+
+    const rawInternalNote = data.internalNote !== undefined ? data.internalNote : (data.internal_notes || '');
+    const internalNote = typeof rawInternalNote === 'string' ? rawInternalNote.trim() : String(rawInternalNote || '').trim();
+
+    let internalNoteUpdatedAt = null;
+    if (data.internalNoteUpdatedAt) {
+        const parsedDate = new Date(data.internalNoteUpdatedAt);
+        if (Number.isNaN(parsedDate.getTime())) {
+            throw new AppError('internalNoteUpdatedAt must be a valid date', 400);
+        }
+        internalNoteUpdatedAt = parsedDate;
+    } else if (internalNote) {
+        internalNoteUpdatedAt = new Date();
+    }
+
+    const internalNoteUpdatedBy = internalNote
+        ? String(userName || data.internalNoteUpdatedBy || userId || '').trim()
+        : String(data.internalNoteUpdatedBy || '').trim();
 
     const payload = {
         name: data.name.trim(),
@@ -26,7 +52,12 @@ export const createEnquiry = async (data, userId = null, clinicId = null, clinic
         preferredTime: data.preferredTime || null,
         notes: data.notes || data.message || '',
         message: data.message || data.notes || '',
-        source: data.source || 'Website',
+        internalNote,
+        internal_notes: internalNote,
+        internalNoteUpdatedAt,
+        internalNoteUpdatedBy,
+        source: resolvedSource,
+        entryType: resolvedEntryType,
         priority: data.priority ? (data.priority.charAt(0).toUpperCase() + data.priority.slice(1).toLowerCase()) : 'Medium',
         status: data.status || 'NEW',
         followUpDate: data.followUpDate || null,
@@ -42,6 +73,7 @@ export const getEnquiries = async (query = {}, tenantInfo = {}) => {
     const {
         status,
         source,
+        entryType,
         priority,
         search,
         startDate,
@@ -69,8 +101,11 @@ export const getEnquiries = async (query = {}, tenantInfo = {}) => {
         else if (status.toUpperCase() === 'LOST') filters.status = { $in: ['LOST', 'Lost', 'Closed'] };
         else filters.status = status;
     }
-    if (source) {
+    if (source && source.toUpperCase() !== 'ALL') {
         filters.source = source;
+    }
+    if (entryType && entryType.toUpperCase() !== 'ALL') {
+        filters.entryType = entryType;
     }
     if (priority && priority.toUpperCase() !== 'ALL') {
         const normPriority = priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase();
@@ -88,7 +123,9 @@ export const getEnquiries = async (query = {}, tenantInfo = {}) => {
             { name: { $regex: search, $options: 'i' } },
             { phone: { $regex: search, $options: 'i' } },
             { email: { $regex: search, $options: 'i' } },
-            { interestedService: { $regex: search, $options: 'i' } }
+            { interestedService: { $regex: search, $options: 'i' } },
+            { internalNote: { $regex: search, $options: 'i' } },
+            { internal_notes: { $regex: search, $options: 'i' } }
         ];
     }
 
@@ -121,7 +158,7 @@ export const getEnquiryById = async (id, clinicId = null, role = null) => {
     return enquiry;
 };
 
-export const updateEnquiry = async (id, updateData, userId, clinicId = null, role = null, token = null) => {
+export const updateEnquiry = async (id, updateData, userId, clinicId = null, role = null, token = null, userName = null) => {
     const existing = await getEnquiryById(id, clinicId, role);
 
     const isConverting = updateData.status && updateData.status.toUpperCase() === 'CONVERTED';
@@ -137,7 +174,43 @@ export const updateEnquiry = async (id, updateData, userId, clinicId = null, rol
         lastUpdatedBy: userId || 'system'
     };
 
+    if (Object.hasOwn(updateData, 'internalNote') || Object.hasOwn(updateData, 'internal_notes')) {
+        const rawNote = Object.hasOwn(updateData, 'internalNote') ? updateData.internalNote : updateData.internal_notes;
+        const nextNote = typeof rawNote === 'string' ? rawNote.trim() : String(rawNote || '').trim();
+        const prevNote = String(existing.internalNote ?? existing.internal_notes ?? '').trim();
+
+        payload.internalNote = nextNote;
+        payload.internal_notes = nextNote;
+
+        if (nextNote !== prevNote) {
+            payload.internalNoteUpdatedAt = new Date();
+            payload.internalNoteUpdatedBy = String(userName || updateData.internalNoteUpdatedBy || userId || '').trim();
+        }
+    }
+
     return await enquiryRepo.updateById(id, payload);
+};
+
+export const updateInternalNote = async (id, noteData = {}, userId, userName = null, clinicId = null, role = null) => {
+    await getEnquiryById(id, clinicId, role);
+
+    if (noteData.internalNote === undefined) {
+        throw new AppError('internalNote is required', 400);
+    }
+
+    const nextNote = typeof noteData.internalNote === 'string'
+        ? noteData.internalNote.trim()
+        : String(noteData.internalNote || '').trim();
+
+    const updatedBy = String(userName || noteData.internalNoteUpdatedBy || userId || '').trim();
+
+    return await enquiryRepo.updateById(id, {
+        internalNote: nextNote,
+        internal_notes: nextNote,
+        internalNoteUpdatedAt: new Date(),
+        internalNoteUpdatedBy: updatedBy,
+        lastUpdatedBy: userId || 'system'
+    });
 };
 
 export const updateStatus = async (enquiryId, statusOrBody, userId, clinicId = null, role = null, token = null) => {

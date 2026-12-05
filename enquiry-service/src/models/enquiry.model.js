@@ -1,5 +1,34 @@
 import mongoose from 'mongoose';
 
+export const ENQUIRY_ENTRY_TYPES = [
+    'Manual',
+    'Social Media',
+    'Website',
+    'Phone Call',
+    'Walk-in',
+    'Google Ad',
+    'Referral',
+    'Other'
+];
+
+export const ENQUIRY_SOURCES = [
+    ...ENQUIRY_ENTRY_TYPES,
+    'Instagram/Social'
+];
+
+const resolveEntryTypeFallback = (doc) => {
+    if (doc.entryType && ENQUIRY_ENTRY_TYPES.includes(doc.entryType)) {
+        return doc.entryType;
+    }
+    if (doc.source === 'Instagram/Social') {
+        return 'Social Media';
+    }
+    if (doc.source && ENQUIRY_ENTRY_TYPES.includes(doc.source)) {
+        return doc.source;
+    }
+    return 'Website';
+};
+
 const EnquirySchema = new mongoose.Schema({
     clinicId: {
         type: String,
@@ -29,10 +58,16 @@ const EnquirySchema = new mongoose.Schema({
     },
     source: {
         type: String,
-        enum: [
-            'Website', 'Walk-in', 'Instagram/Social', 'Social Media', 'Referral', 'Phone Call', 'Google Ad', 'Other'
-        ],
+        enum: ENQUIRY_SOURCES,
         default: 'Website'
+    },
+    entryType: {
+        type: String,
+        enum: ENQUIRY_ENTRY_TYPES,
+        default: function () {
+            return resolveEntryTypeFallback(this);
+        },
+        index: true
     },
     priority: {
         type: String,
@@ -75,6 +110,20 @@ const EnquirySchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    internalNote: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    internalNoteUpdatedAt: {
+        type: Date,
+        default: null
+    },
+    internalNoteUpdatedBy: {
+        type: String,
+        default: '',
+        trim: true
+    },
     internal_notes: {
         type: String,
         default: ''
@@ -112,10 +161,36 @@ const EnquirySchema = new mongoose.Schema({
         default: 'system'
     }
 }, {
-    timestamps: true
+    timestamps: true,
+    toJSON: {
+        transform: (_doc, ret) => {
+            ret.entryType = resolveEntryTypeFallback(ret);
+            ret.internalNote = ret.internalNote || (ret.internal_notes ? String(ret.internal_notes).trim() : '');
+            ret.internalNoteUpdatedAt = ret.internalNoteUpdatedAt ?? null;
+            ret.internalNoteUpdatedBy = ret.internalNoteUpdatedBy ?? '';
+            return ret;
+        }
+    },
+    toObject: {
+        transform: (_doc, ret) => {
+            ret.entryType = resolveEntryTypeFallback(ret);
+            ret.internalNote = ret.internalNote || (ret.internal_notes ? String(ret.internal_notes).trim() : '');
+            ret.internalNoteUpdatedAt = ret.internalNoteUpdatedAt ?? null;
+            ret.internalNoteUpdatedBy = ret.internalNoteUpdatedBy ?? '';
+            return ret;
+        }
+    }
 });
 
 EnquirySchema.pre('validate', function () {
+    if (!this.entryType) {
+        this.entryType = resolveEntryTypeFallback(this);
+    }
+    if (this.internalNote && !this.internal_notes) {
+        this.internal_notes = this.internalNote;
+    } else if (this.internal_notes && !this.internalNote) {
+        this.internalNote = this.internal_notes.trim();
+    }
     if (this.interestedService && !this.serviceRequested) {
         this.serviceRequested = this.interestedService;
     } else if (this.serviceRequested && !this.interestedService) {

@@ -6,6 +6,7 @@ import {
     updateEnquiry,
     updateStatus,
     updatePriority,
+    updateInternalNote,
     convertEnquiry,
     deleteEnquiry
 } from '../controllers/enquiry.controller.js';
@@ -27,6 +28,7 @@ router.put('/:id', authMiddleware, requireEnquiryPermission, updateEnquiry);
 router.patch('/:id', authMiddleware, requireEnquiryPermission, updateEnquiry);
 router.patch('/:id/status', authMiddleware, requireEnquiryPermission, updateStatus);
 router.patch('/:id/priority', authMiddleware, requireEnquiryPermission, updatePriority);
+router.patch('/:id/internal-note', authMiddleware, requireEnquiryPermission, updateInternalNote);
 router.post('/:id/convert', authMiddleware, requireEnquiryPermission, convertEnquiry);
 router.delete('/:id', authMiddleware, requireEnquiryPermission, deleteEnquiry);
 
