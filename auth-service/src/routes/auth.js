@@ -60,12 +60,11 @@ AuthRouter.post('/register-clinic', RegisterClinic);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [name, email, password, superAdminSecret]
+ *             required: [name, email, password]
  *             properties:
  *               name: { type: string, example: "Sanjit (Platform Admin)" }
  *               email: { type: string, format: email, example: "admin@kyleinfotech.co.in" }
  *               password: { type: string, example: "AdminMaster2026!" }
- *               superAdminSecret: { type: string, description: "Must match the configured SUPER_ADMIN_SECRET" }
  *     responses:
  *       201:
  *         description: Super Admin account initialized

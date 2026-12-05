@@ -20,9 +20,7 @@ export const RegisterUser = async (req, res, next) => {
         }
 
         const effectiveRole = normalizeRole(role);
-        if (effectiveRole === 'super_admin') {
-            return next(new AppError("Super Admin accounts must use the protected setup endpoint", 403));
-        }
+        const isSuperAdmin = effectiveRole === 'super_admin';
 
         const cleanEmail = email.toLowerCase().trim();
         const existingUser = await GetUserByEmail(cleanEmail);
@@ -30,7 +28,7 @@ export const RegisterUser = async (req, res, next) => {
             return next(new AppError("User already exists with this email", 409));
         }
 
-        const resolvedClinicId = req.clinicId || clinicId || null;
+        const resolvedClinicId = isSuperAdmin ? null : (req.clinicId || clinicId || null);
 
         const newUser = await RegisterNewUser({
             name: name ? name.trim() : '',
@@ -38,9 +36,9 @@ export const RegisterUser = async (req, res, next) => {
             password,
             role: effectiveRole,
             clinicId: resolvedClinicId ? String(resolvedClinicId) : null,
-            clinicName: clinicName || '',
+            clinicName: isSuperAdmin ? 'SaaS Platform Master' : (clinicName || ''),
             phone: phone ? String(phone).trim() : '',
-            permissions: Array.isArray(permissions) ? permissions : [],
+            permissions: isSuperAdmin ? ['*'] : (Array.isArray(permissions) ? permissions : []),
             status: status || 'Active'
         });
 
@@ -278,19 +276,10 @@ export const RegisterClinic = async (req, res, next) => {
 
 export const CreateSuperAdmin = async (req, res, next) => {
     try {
-        const { name, email, password, superAdminSecret } = req.body;
+        const { name, email, password } = req.body;
 
         if (!email || !password || !name) {
             return next(new AppError("Name, email, and password are required", 400));
-        }
-
-        const allowedSecrets = [
-            process.env.SUPER_ADMIN_SECRET,
-            'SUPER_ADMIN_MASTER_KEY_2026',
-            '123456'
-        ].filter(Boolean);
-        if (!allowedSecrets.includes(superAdminSecret)) {
-            return next(new AppError("Forbidden: Invalid Super Admin secret key", 403));
         }
 
         const cleanEmail = email.toLowerCase().trim();
