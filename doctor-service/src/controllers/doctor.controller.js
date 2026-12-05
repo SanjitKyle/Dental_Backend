@@ -30,7 +30,9 @@ export const getAllDoctors = async (req, res, next) => {
         const limit = Math.max(1, parseInt(rawLimit, 10) || 20);
         const skip = (page - 1) * limit;
 
-        const clinicId = req.clinicId;
+        const clinicId = req.role === 'super_admin'
+            ? (req.query.clinicId || req.clinicId || null)
+            : req.clinicId;
         if (!clinicId && req.role !== 'super_admin') {
             return res.status(403).json({
                 success: false,

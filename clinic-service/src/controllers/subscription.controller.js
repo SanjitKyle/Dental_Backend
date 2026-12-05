@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import Clinic from '../models/Clinic.model.js';
 import SubscriptionInvoice from '../models/SubscriptionInvoice.model.js';
 
@@ -350,7 +351,23 @@ export const cancelSubscription = async (req, res, next) => {
  */
 export const getInvoices = async (req, res, next) => {
   try {
-    const clinicId = req.clinicId || req.user?.clinicId || req.headers['x-clinic-id'];
+    let role = req.role || req.user?.role || null;
+    let tokenClinicId = req.clinicId || req.user?.clinicId || null;
+
+    if (!role && req.headers.authorization?.startsWith('Bearer ')) {
+      try {
+        const token = req.headers.authorization.split(' ')[1];
+        const secret = process.env.SECRET_KEY || process.env.JWT_SECRET || 'HOSPITAL_MAN';
+        const decoded = jwt.verify(token, secret);
+        role = decoded?.role || null;
+        if (!tokenClinicId) tokenClinicId = decoded?.clinicId || null;
+      } catch {}
+    }
+
+    const isSuperAdmin = role === 'super_admin';
+    const clinicId = isSuperAdmin
+      ? (req.query.clinicId || null)
+      : (tokenClinicId || req.headers['x-clinic-id'] || null);
     const query = clinicId ? { clinicId } : {};
 
     const invoices = await SubscriptionInvoice.find(query).sort({ createdAt: -1 });

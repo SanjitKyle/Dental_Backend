@@ -215,6 +215,7 @@ router.get('/stats/metrics', authMiddleware, requireSuperAdmin, clinicController
  *         description: Clinic status updated
  */
 router.patch('/:id/status', authMiddleware, requireSuperAdmin, clinicController.setClinicActiveStatus);
+router.post('/:id/update-status', authMiddleware, requireSuperAdmin, clinicController.setClinicActiveStatus);
 /**
  * @swagger
  * /api/clinics/{id}/subscription:
@@ -244,5 +245,7 @@ router.patch('/:id/status', authMiddleware, requireSuperAdmin, clinicController.
  *         description: Subscription updated
  */
 router.patch('/:id/subscription', authMiddleware, requireSuperAdmin, clinicController.updateClinicSubscription);
+router.post('/:id/update-subscription', authMiddleware, requireSuperAdmin, clinicController.updateClinicSubscription);
+router.get('/:id', authMiddleware, requireSuperAdmin, clinicController.getClinicById);
 
 export default router;

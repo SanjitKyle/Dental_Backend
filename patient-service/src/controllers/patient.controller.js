@@ -63,7 +63,9 @@ export const updatePatientProfile = async (req, res, next) => {
 export const getAllPatients = async (req, res, next) => {
     try {
         const role = req.role;
-        const clinicId = req.clinicId;
+        const clinicId = role === 'super_admin'
+            ? (req.query.clinicId || req.clinicId || null)
+            : req.clinicId;
         if (!clinicId && role !== 'super_admin') {
             return res.status(403).json({
                 success: false,

@@ -96,10 +96,24 @@ export const getDashboardStats = async (req, res, next) => {
 export const listClinics = async (req, res, next) => {
   try {
     const { page, limit, plan, status, search } = req.query;
-    const result = await clinicService.listAllClinics({ page, limit, plan, status, search });
+    const authToken = req.headers.authorization || null;
+    const result = await clinicService.listAllClinics({ page, limit, plan, status, search, authToken });
     res.status(200).json({
       success: true,
       ...result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getClinicById = async (req, res, next) => {
+  try {
+    const authToken = req.headers.authorization || null;
+    const clinic = await clinicService.getClinicDetailsForAdmin(req.params.id, authToken);
+    res.status(200).json({
+      success: true,
+      data: clinic,
     });
   } catch (err) {
     next(err);

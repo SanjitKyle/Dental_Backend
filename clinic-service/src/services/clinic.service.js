@@ -191,11 +191,30 @@ export const updateClinicProfile = async (clinicId, updateData) => {
   return updated;
 };
 
+const fetchClinicUsageCounts = async (clinicId, authToken = null) => {
+  const headers = authToken ? { Authorization: authToken } : {};
+  const doctorServiceUrl = process.env.DOCTOR_SERVICE_URL || 'http://127.0.0.1:5003/api/doctors';
+  const patientServiceUrl = process.env.PATIENT_SERVICE_URL || 'http://127.0.0.1:5002/api/patients';
+
+  const [doctorCount, patientCount] = await Promise.all([
+    axios
+      .get(`${doctorServiceUrl}?clinicId=${encodeURIComponent(String(clinicId))}&limit=1`, { headers, timeout: 2500 })
+      .then((res) => res.data?.meta?.total ?? (Array.isArray(res.data?.data) ? res.data.data.length : 0))
+      .catch(() => 0),
+    axios
+      .get(`${patientServiceUrl}?clinicId=${encodeURIComponent(String(clinicId))}&limit=1`, { headers, timeout: 2500 })
+      .then((res) => res.data?.meta?.total ?? (Array.isArray(res.data?.data) ? res.data.data.length : 0))
+      .catch(() => 0),
+  ]);
+
+  return { doctorCount, patientCount };
+};
+
 /**
  * Super-Admin endpoints
  */
-export const listAllClinics = async ({ page = 1, limit = 20, plan, status, search }) => {
-  const plans = ['ALL', 'TRIAL', 'STARTER', 'PRO', 'ENTERPRISE'];
+export const listAllClinics = async ({ page = 1, limit = 20, plan, status, search, authToken = null }) => {
+  const plans = ['ALL', 'TRIAL', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'];
   const statuses = ['ALL', 'ACTIVE', 'PAST_DUE', 'CANCELLED', 'EXPIRED'];
   if (plan && !plans.includes(plan)) {
     throw new AppError(`plan must be one of: ${plans.join(', ')}`, 400);
@@ -229,12 +248,41 @@ export const listAllClinics = async ({ page = 1, limit = 20, plan, status, searc
     skip,
   });
 
+  const enrichedClinics = await Promise.all(
+    clinics.map(async (clinic) => {
+      const { doctorCount, patientCount } = await fetchClinicUsageCounts(clinic._id, authToken);
+      return {
+        ...clinic,
+        doctorCount,
+        patientCount,
+        stats: {
+          doctors: doctorCount,
+          patients: patientCount,
+        },
+      };
+    })
+  );
+
   return {
-    clinics,
+    clinics: enrichedClinics,
     total,
     page: pageNum,
     limit: limitNum,
     totalPages: Math.ceil(total / limitNum),
+  };
+};
+
+export const getClinicDetailsForAdmin = async (clinicId, authToken = null) => {
+  const clinic = await getClinicProfile(clinicId);
+  const { doctorCount, patientCount } = await fetchClinicUsageCounts(clinic._id, authToken);
+  return {
+    ...clinic,
+    doctorCount,
+    patientCount,
+    stats: {
+      doctors: doctorCount,
+      patients: patientCount,
+    },
   };
 };
 
