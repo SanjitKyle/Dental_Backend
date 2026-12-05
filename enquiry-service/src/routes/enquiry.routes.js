@@ -23,13 +23,14 @@ const router = express.Router();
 
 router.post('/', createEnquiry);
 router.get('/', authMiddleware, requireEnquiryPermission, getEnquiries);
+router.get('/delete/:id', authMiddleware, requireEnquiryPermission, deleteEnquiry);
+router.post('/delete/:id', authMiddleware, requireEnquiryPermission, deleteEnquiry);
+router.post('/update/:id', authMiddleware, requireEnquiryPermission, updateEnquiry);
 router.get('/:id', authMiddleware, requireEnquiryPermission, getEnquiryById);
 router.put('/:id', authMiddleware, requireEnquiryPermission, updateEnquiry);
-router.patch('/:id', authMiddleware, requireEnquiryPermission, updateEnquiry);
-router.patch('/:id/status', authMiddleware, requireEnquiryPermission, updateStatus);
-router.patch('/:id/priority', authMiddleware, requireEnquiryPermission, updatePriority);
-router.patch('/:id/internal-note', authMiddleware, requireEnquiryPermission, updateInternalNote);
+router.post('/:id/update-status', authMiddleware, requireEnquiryPermission, updateStatus);
+router.post('/:id/update-priority', authMiddleware, requireEnquiryPermission, updatePriority);
+router.post('/:id/update-internal-note', authMiddleware, requireEnquiryPermission, updateInternalNote);
 router.post('/:id/convert', authMiddleware, requireEnquiryPermission, convertEnquiry);
-router.delete('/:id', authMiddleware, requireEnquiryPermission, deleteEnquiry);
 
 export default router;
