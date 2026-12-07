@@ -167,9 +167,9 @@ app.use(createProxyMiddleware({
     changeOrigin: true
 }));
 
-// Route to Clinic Service & SaaS Subscription (Port 5012)
+// Route to Clinic Service, SaaS Subscription & Medical Representatives (Port 5012)
 app.use(createProxyMiddleware({
-    pathFilter: ['/api/clinics', '/api/subscription'],
+    pathFilter: ['/api/clinics', '/api/subscription', '/api/medical-reps', '/api/mr-visits'],
     target: process.env.CLINIC_SERVICE_URL || 'http://127.0.0.1:5012',
     changeOrigin: true
 }));

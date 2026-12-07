@@ -38,6 +38,7 @@ const authMiddleware = async (req, res, next) => {
     req.userRole = req.user.role;
     req.role = req.user.role;
     req.clinicId = req.user.clinicId;
+    req.clinicName = decoded?.clinicName || '';
     req.permissions = req.user.permissions;
 
     next();
@@ -70,6 +71,40 @@ export const requireSuperAdmin = (req, res, next) => {
     });
   }
   next();
+};
+
+export const requireMRPermission = (requiredPermission) => (req, res, next) => {
+  const role = req.userRole || req.role;
+
+  if (role === 'patient') {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Patients cannot access Medical Representatives module',
+      errors: [{ message: 'Access denied for patient role' }]
+    });
+  }
+
+  if (role === 'admin' || role === 'doctor' || role === 'super_admin') {
+    return next();
+  }
+
+  if (role === 'staff') {
+    const perms = Array.isArray(req.permissions) ? req.permissions : [];
+    if (!requiredPermission || perms.includes(requiredPermission) || perms.includes('*')) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: `Forbidden: ${requiredPermission} permission required`,
+      errors: [{ message: `Insufficient staff permissions (${requiredPermission} required)` }]
+    });
+  }
+
+  return res.status(403).json({
+    success: false,
+    message: 'Forbidden: Insufficient role permissions',
+    errors: [{ message: 'Allowed roles: admin, doctor, staff' }]
+  });
 };
 
 export default authMiddleware;
