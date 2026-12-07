@@ -21,6 +21,10 @@ const SampleGivenSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    sampleImage: {
+      type: String,
+      default: '',
+    },
   },
   { _id: false }
 );
