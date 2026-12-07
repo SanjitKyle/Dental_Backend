@@ -84,13 +84,28 @@ export const requireMRPermission = (requiredPermission) => (req, res, next) => {
     });
   }
 
-  if (role === 'admin' || role === 'doctor' || role === 'super_admin') {
+  if (role === 'admin' || role === 'super_admin') {
+    return next();
+  }
+
+  if (role === 'doctor') {
+    if (requiredPermission === 'DELETE_MR') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Doctors do not have DELETE_MR permission',
+        errors: [{ message: 'DELETE_MR is restricted for doctor role' }]
+      });
+    }
     return next();
   }
 
   if (role === 'staff') {
     const perms = Array.isArray(req.permissions) ? req.permissions : [];
-    if (!requiredPermission || perms.includes(requiredPermission) || perms.includes('*')) {
+    const hasViewAccess =
+      requiredPermission === 'VIEW_MR' &&
+      ['VIEW_MR', 'MANAGE_MR', 'EDIT_MR', 'DELETE_MR'].some((p) => perms.includes(p));
+
+    if (!requiredPermission || hasViewAccess || perms.includes(requiredPermission) || perms.includes('*')) {
       return next();
     }
     return res.status(403).json({

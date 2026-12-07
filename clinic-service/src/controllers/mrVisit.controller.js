@@ -1,7 +1,7 @@
 import MedicalRepresentative from '../models/MedicalRepresentative.model.js';
 import MRVisit from '../models/MRVisit.model.js';
 import AppError from '../utils/AppError.js';
-import { resolveScopedClinic, escapeRegex } from '../utils/tenantContext.js';
+import { resolveScopedClinic, escapeRegex, getDoctorScopeIds } from '../utils/tenantContext.js';
 
 const VALID_VISIT_STATUSES = ['Scheduled', 'Completed', 'Cancelled'];
 
@@ -13,7 +13,12 @@ export const listMRVisits = async (req, res, next) => {
     const filter = { clinicId };
 
     if (mrId) filter.mrId = mrId;
-    if (doctorId) filter.doctorId = String(doctorId);
+    if (req.userRole === 'doctor') {
+      const doctorIds = getDoctorScopeIds(req);
+      filter.doctorId = doctorIds.length > 0 ? { $in: doctorIds } : '__no_doctor_id__';
+    } else if (doctorId) {
+      filter.doctorId = String(doctorId);
+    }
     if (status && status !== 'ALL') filter.status = status;
     if (purpose && purpose !== 'ALL') filter.purpose = purpose;
 
@@ -63,6 +68,14 @@ export const createMRVisit = async (req, res, next) => {
       clinicId,
       clinicName: req.body.clinicName || clinicName,
     };
+
+    if (req.userRole === 'doctor' && !payload.doctorId) {
+      const doctorIds = getDoctorScopeIds(req);
+      if (doctorIds.length > 0) payload.doctorId = doctorIds[0];
+      if (!payload.doctorName && req.user?.name) {
+        payload.doctorName = req.user.name;
+      }
+    }
 
     const createdVisit = await MRVisit.create(payload);
 

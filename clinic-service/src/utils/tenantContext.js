@@ -34,3 +34,16 @@ export const resolveScopedClinic = (req) => {
 };
 
 export const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const getDoctorScopeIds = (req) => {
+  const ids = [
+    req.user?.doctorId,
+    req.user?._id,
+    req.user?.userId,
+    req.user?.id,
+    req.userId,
+  ]
+    .filter(Boolean)
+    .map(String);
+  return [...new Set(ids)];
+};

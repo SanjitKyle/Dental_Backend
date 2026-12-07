@@ -1,7 +1,7 @@
 import MedicalRepresentative from '../models/MedicalRepresentative.model.js';
 import MRVisit from '../models/MRVisit.model.js';
 import AppError from '../utils/AppError.js';
-import { resolveScopedClinic, escapeRegex } from '../utils/tenantContext.js';
+import { resolveScopedClinic, escapeRegex, getDoctorScopeIds } from '../utils/tenantContext.js';
 
 export const listMedicalReps = async (req, res, next) => {
   try {
@@ -9,6 +9,11 @@ export const listMedicalReps = async (req, res, next) => {
     const { status, search } = req.query;
 
     const filter = { clinicId };
+
+    if (req.userRole === 'doctor') {
+      const doctorIds = getDoctorScopeIds(req);
+      filter.assignedDoctorId = doctorIds.length > 0 ? { $in: doctorIds } : '__no_doctor_id__';
+    }
 
     if (status && status !== 'ALL') {
       filter.status = status;
@@ -45,6 +50,14 @@ export const createMedicalRep = async (req, res, next) => {
       clinicId,
       clinicName: req.body.clinicName || clinicName,
     };
+
+    if (req.userRole === 'doctor' && !payload.assignedDoctorId) {
+      const doctorIds = getDoctorScopeIds(req);
+      if (doctorIds.length > 0) payload.assignedDoctorId = doctorIds[0];
+      if (!payload.assignedDoctorName && req.user?.name) {
+        payload.assignedDoctorName = req.user.name;
+      }
+    }
 
     if (typeof payload.productsOrBrands === 'string') {
       payload.productsOrBrands = payload.productsOrBrands
