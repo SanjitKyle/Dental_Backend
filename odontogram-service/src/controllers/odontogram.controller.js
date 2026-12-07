@@ -92,6 +92,23 @@ export const updatePatientOdontogram = async (req, res, next) => {
     }
 };
 
+export const updateOdontogramById = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const userId = req.userId;
+        const tenantInfo = { clinicId: req.clinicId, role: req.role };
+
+        const updated = await odontogramService.updateOdontogramById(id, req.body, userId, tenantInfo);
+        res.status(200).json({
+            success: true,
+            message: 'Odontogram updated successfully',
+            data: updated
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
 export const updateTooth = async (req, res, next) => {
     try {
         const { patientId, toothNumber } = req.params;

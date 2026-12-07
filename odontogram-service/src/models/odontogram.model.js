@@ -2,7 +2,6 @@ import mongoose from 'mongoose';
 import {
     TOOTH_CONDITIONS,
     TOOTH_SURFACES,
-    RESTORATION_MATERIALS,
     TREATMENT_STATUSES,
     DENTITION_TYPES
 } from '../constants/toothConstants.js';
@@ -20,7 +19,7 @@ const SurfaceSchema = new mongoose.Schema({
     },
     material: {
         type: String,
-        enum: [...RESTORATION_MATERIALS, null],
+        trim: true,
         default: null
     },
     status: {
@@ -42,7 +41,7 @@ const ProcedureSchema = new mongoose.Schema({
     },
     material: {
         type: String,
-        enum: [...RESTORATION_MATERIALS, null],
+        trim: true,
         default: null
     },
     surfaces: [{
@@ -67,14 +66,39 @@ const ProcedureSchema = new mongoose.Schema({
 const ToothSchema = new mongoose.Schema({
     toothNumber: {
         type: Number,
-        required: true
+        required: true,
+        min: [1, 'toothNumber must be at least 1'],
+        max: [85, 'toothNumber must not exceed 85']
     },
     condition: {
         type: String,
         enum: TOOTH_CONDITIONS,
         default: 'sound'
     },
-    surfaces: [SurfaceSchema],
+    surfaces: {
+        type: [SurfaceSchema],
+        default: []
+    },
+    procedure: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    material: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    cost: {
+        type: Number,
+        min: 0,
+        default: 0
+    },
+    treatmentStatus: {
+        type: String,
+        enum: TREATMENT_STATUSES,
+        default: 'diagnosed'
+    },
     mobility: {
         type: Number,
         min: 0,

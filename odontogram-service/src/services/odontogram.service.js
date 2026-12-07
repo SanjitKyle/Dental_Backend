@@ -189,6 +189,41 @@ export const updatePatientOdontogram = async (patientId, updateData, userId, ten
 };
 
 /**
+ * Update odontogram by chart _id (or fallback to patientId)
+ */
+export const updateOdontogramById = async (id, updateData, userId, tenantInfo = {}) => {
+    let existing = null;
+    if (/^[0-9a-fA-F]{24}$/.test(String(id))) {
+        existing = await odontogramRepo.findById(id);
+    }
+    if (!existing) {
+        existing = await odontogramRepo.findByPatientId(id);
+    }
+    if (!existing) {
+        throw new AppError(`Odontogram not found for ID ${id}`, 404);
+    }
+
+    if (tenantInfo.role !== 'super_admin' && tenantInfo.clinicId && existing.clinicId && String(existing.clinicId) !== String(tenantInfo.clinicId)) {
+        throw new AppError("Forbidden: Cannot update odontogram from another clinic", 403);
+    }
+
+    const historyEntry = {
+        action: 'FULL_CHART_UPDATE',
+        details: { fieldsUpdated: Object.keys(updateData) },
+        updatedBy: userId,
+        timestamp: new Date()
+    };
+
+    const payload = {
+        ...updateData,
+        lastUpdatedBy: userId,
+        $push: { history: historyEntry }
+    };
+
+    return await odontogramRepo.updateOdontogramById(existing._id, payload);
+};
+
+/**
  * Update a specific tooth's condition, surfaces, or details
  */
 export const updateTooth = async (patientId, toothNumber, toothUpdates, userId, tenantInfo = {}) => {

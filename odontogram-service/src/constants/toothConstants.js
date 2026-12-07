@@ -75,4 +75,19 @@ export const TREATMENT_STATUSES = [
     'completed'              // Treatment finished
 ];
 
-export const DENTITION_TYPES = ['permanent', 'deciduous', 'mixed'];
+export const DENTITION_TYPES = ['permanent', 'deciduous', 'mixed', 'skin', 'hair_scalp', 'dermatology'];
+
+// Skin zones (1-18) & Hair/Scalp zones (19-28)
+export const SKIN_ZONES = Array.from({ length: 18 }, (_, i) => i + 1);
+export const HAIR_SCALP_ZONES = {
+    19: 'Frontal hairline',
+    20: 'Left temple',
+    21: 'Right temple',
+    22: 'Mid-scalp',
+    23: 'Crown / Vertex',
+    24: 'Left parietal',
+    25: 'Right parietal',
+    26: 'Donor / Occipital',
+    27: 'Eyebrows',
+    28: 'Beard & Mustache'
+};

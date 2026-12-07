@@ -4,6 +4,7 @@ import {
     getPatientOdontogram,
     createOdontogram,
     updatePatientOdontogram,
+    updateOdontogramById,
     updateTooth,
     addProcedure,
     resetTooth,
@@ -404,5 +405,6 @@ router.get('/patient/:patientId/summary', authMiddleware, getSummary);
  *         description: Bad request
  */
 router.get('/patient/:patientId/history', authMiddleware, getHistory);
+router.put('/:id', authMiddleware, updateOdontogramById);
 
 export default router;

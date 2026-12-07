@@ -28,9 +28,25 @@ export const createOdontogram = async (data) => {
 };
 
 export const updateOdontogram = async (patientId, updateData) => {
+    const { $push, ...setFields } = updateData || {};
+    const updateOp = { $set: setFields };
+    if ($push) updateOp.$push = $push;
+
     return await Odontogram.findOneAndUpdate(
         { patientId, status: 'active' },
-        { $set: updateData },
+        updateOp,
+        { new: true, runValidators: true }
+    );
+};
+
+export const updateOdontogramById = async (id, updateData) => {
+    const { $push, ...setFields } = updateData || {};
+    const updateOp = { $set: setFields };
+    if ($push) updateOp.$push = $push;
+
+    return await Odontogram.findByIdAndUpdate(
+        id,
+        updateOp,
         { new: true, runValidators: true }
     );
 };
